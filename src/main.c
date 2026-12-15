@@ -45,18 +45,21 @@
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "mdns.h"
-
+#include "led_strip.h"
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <errno.h>
 #include "wifi_credentials.h"
+#include "freertos/queue.h"
+
+static QueueHandle_t click_shift_queue = NULL;
 
 static const char *TAG = "BIKECONTROL";
 
 #define OBC_TCP_PORT            36867
-#define BOOT_GPIO               GPIO_NUM_9
+#define BOOT_GPIO               GPIO_NUM_0
 #define SHIFT_UP                0x01
 #define SHIFT_DOWN              0x02
 #define MSG_BUTTON_STATE        0x01
@@ -64,9 +67,18 @@ static const char *TAG = "BIKECONTROL";
 #define VERY_LONG_PRESS_MS      2000
 #define BUTTON_POLL_MS          20
 #define BUTTON_RELEASE_MS       50
-#define LED_GPIO                GPIO_NUM_8
 
+#define ZWIFT_MFG_ID       0x094A
+#define ZWIFT_DEVICE_RIGHT 10
 
+#ifndef CONFIG_LED
+    #define LED_GPIO                GPIO_NUM_48
+    static led_strip_handle_t led_strip;
+#else
+    #define LED_GPIO                GPIO_NUM_8
+#endif
+
+static bool click_scan_started = false;
 static volatile int tcp_client_sock = -1;
 
 static const ble_uuid128_t obc_service_uuid =
@@ -122,6 +134,8 @@ static const ble_uuid16_t dis_manufacturer_uuid =
 
 static uint16_t button_state_handle;
 static uint16_t current_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+static ble_addr_t click_addr;
+static bool click_found = false;
 
 /*
  * OpenBikeControl Button State:
@@ -148,16 +162,70 @@ static const char *dis_manufacturer = "OpenBikeControl";
 static bool ble_connected = false;
 static bool tcp_connected = false;
 
-/********************************* WiFi  ************************************/
+/********************************* new part  ************************************/
 
 static bool mdns_started = false;
 static bool tcp_started = false;
+static bool click_connect_pending = false;
+static bool click_connected = false;
+static uint16_t click_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+static uint16_t click_ctrl_handle = 0;
+#define CLICK_FLASH_MS 100
 
-static void update_connection_led(void) {
+static volatile bool click_led_flash = false;
+static volatile TickType_t click_led_flash_start = 0;
 
-    bool connected = ble_connected || tcp_connected;
-    gpio_set_level(LED_GPIO, connected ? 1 : 0);
-}
+
+#ifdef CONFIG_LED
+  static void update_connection_led(void) {
+
+      bool connected = ble_connected || tcp_connected;
+      gpio_set_level(LED_GPIO, connected ? 1 : 0);
+  }
+#else
+  static void update_connection_led(void) {
+      bool connected = ble_connected || tcp_connected;
+
+      if (led_strip == NULL) return;
+      if (connected) {
+          // Zielony = MyWhoosh połączony
+          led_strip_set_pixel(led_strip, 0, 0, 20, 0);
+      } else {
+          // Czerwony = brak połączenia
+          led_strip_set_pixel(led_strip, 0, 20, 0, 0);
+      }
+
+      led_strip_refresh(led_strip);
+  }
+
+  static void init_status_led(void) {
+    
+      led_strip_config_t strip_config = {
+          .strip_gpio_num = LED_GPIO,
+          .max_leds = 1,
+          .led_model = LED_MODEL_WS2812,
+          .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
+          .flags.invert_out = false,
+      };
+
+      led_strip_rmt_config_t rmt_config = {
+          .clk_src = RMT_CLK_SRC_DEFAULT,
+          .resolution_hz = 10000000,
+          .mem_block_symbols = 64,
+          .flags.with_dma = false,
+      };
+
+      ESP_ERROR_CHECK(led_strip_new_rmt_device(
+          &strip_config,
+          &rmt_config,
+          &led_strip
+      ));
+
+      ESP_ERROR_CHECK(led_strip_clear(led_strip));
+
+      update_connection_led();
+  }
+#endif
 
 static void mdns_init_obc(void) {
     
@@ -563,6 +631,279 @@ static void send_shift(uint8_t shift_id) {
 /* GAP / advertising                                                    */
 /* ------------------------------------------------------------------ */
 static void start_advertising(void);
+static void start_click_scan(void);
+
+static const ble_uuid16_t click_service_uuid =
+    BLE_UUID16_INIT(0xFC82);
+
+static int click_chr_cb(
+    uint16_t conn_handle,
+    const struct ble_gatt_error *error,
+    const struct ble_gatt_chr *chr,
+    void *arg);
+    
+static int click_service_cb(
+    uint16_t conn_handle,
+    const struct ble_gatt_error *error,
+    const struct ble_gatt_svc *service,
+    void *arg) {
+    if (error->status == 0 && service != NULL) {
+
+        ESP_LOGW(TAG,
+            "[CLICK] FC82 FOUND! start=%u end=%u",
+            service->start_handle,
+            service->end_handle);
+            int rc = ble_gattc_disc_all_chrs(
+                conn_handle,
+                service->start_handle,
+                service->end_handle,
+                click_chr_cb,
+                NULL
+            );
+
+            ESP_LOGW(TAG,
+                "[CLICK] Characteristic discovery started rc=%d",
+                rc);            
+
+    } else if (error->status == BLE_HS_EDONE) {
+
+        ESP_LOGW(TAG,
+            "[CLICK] Service discovery completed");
+
+    } else {
+
+        ESP_LOGE(TAG,
+            "[CLICK] Service discovery status=%d",
+            error->status);
+    }
+
+    return 0;
+}
+
+static int click_meas_cccd_cb(
+    uint16_t conn_handle,
+    const struct ble_gatt_error *error,
+    struct ble_gatt_attr *attr,
+    void *arg) {
+    ESP_LOGW(TAG,
+        "[CLICK] Measurement CCCD status=%d",
+        error->status);
+
+    return 0;
+}
+
+static int click_cccd_write_cb(
+    uint16_t conn_handle,
+    const struct ble_gatt_error *error,
+    struct ble_gatt_attr *attr,
+    void *arg)
+{
+    ESP_LOGW(TAG,
+        "[CLICK] Response CCCD write status=%d",
+        error->status);
+
+    if (error->status == 0) {
+
+        // Dopiero po włączeniu Indicate wysyłamy RideOn.
+        const char rideon[] = "RideOn";
+
+        int rc = ble_gattc_write_no_rsp_flat(
+            conn_handle,
+            click_ctrl_handle,
+            rideon,
+            strlen(rideon)
+        );
+
+        ESP_LOGW(TAG,
+            "[CLICK] RideOn sent rc=%d", rc);
+    }
+
+    return 0;
+}
+
+static int click_dsc_cb(
+    uint16_t conn_handle,
+    const struct ble_gatt_error *error,
+    uint16_t chr_val_handle,
+    const struct ble_gatt_dsc *dsc,
+    void *arg)
+{
+    if (error->status == 0 && dsc != NULL) {
+        char uuid_str[BLE_UUID_STR_LEN];
+
+        ESP_LOGW(TAG,
+            "[CLICK] DSC chr=%u handle=%u uuid=%s",
+            chr_val_handle,
+            dsc->handle,
+            ble_uuid_to_str(&dsc->uuid.u, uuid_str));
+
+    } else if (error->status == BLE_HS_EDONE) {
+        ESP_LOGW(TAG, "[CLICK] Descriptor discovery completed");
+        // Enable Indications: 0x0002
+        const uint8_t enable_indications[2] = {0x02, 0x00};
+
+        int rc = ble_gattc_write_flat(
+            conn_handle,
+            33,
+            enable_indications,
+            sizeof(enable_indications),
+            click_cccd_write_cb,
+            NULL
+        );
+        ESP_LOGW(TAG,
+            "[CLICK] Enable Response Indicate rc=%d", rc);
+    } else {
+        ESP_LOGE(TAG,
+            "[CLICK] Descriptor discovery error=%d",
+            error->status);
+    }
+
+    return 0;
+}
+
+static int click_chr_cb(
+    uint16_t conn_handle,
+    const struct ble_gatt_error *error,
+    const struct ble_gatt_chr *chr,
+    void *arg) {
+    if (error->status == 0 && chr != NULL) {
+
+        char uuid_str[BLE_UUID_STR_LEN];
+
+        if (chr->val_handle == 30) {
+            click_ctrl_handle = chr->val_handle;
+
+            ESP_LOGW(TAG,
+                "[CLICK] Control Point handle=%u",
+                click_ctrl_handle);
+        }
+        ESP_LOGW(TAG,
+            "[CLICK] CHR def=%u val=%u props=0x%02X uuid=%s",
+            chr->def_handle,
+            chr->val_handle,
+            chr->properties,
+            ble_uuid_to_str(&chr->uuid.u, uuid_str));
+
+    } else if (error->status == BLE_HS_EDONE) {
+        ESP_LOGW(TAG, "[CLICK] Characteristics discovery completed");
+        if (click_ctrl_handle != 0) {
+            int rc = ble_gattc_disc_all_dscs(
+                click_conn_handle,
+                32,
+                33,
+                click_dsc_cb,
+                NULL
+            );
+
+            ESP_LOGW(TAG,
+                "[CLICK] Response descriptor discovery rc=%d",
+                rc);
+
+
+            // const char rideon[] = "RideOn";
+            // int rc = ble_gattc_write_no_rsp_flat(
+            //     click_conn_handle,
+            //     click_ctrl_handle,
+            //     rideon,
+            //     strlen(rideon)
+            // );
+            // ESP_LOGW(TAG, "[CLICK] RideOn sent rc=%d", rc);
+        }
+    } else {
+        ESP_LOGE(TAG, "[CLICK] Characteristics discovery error=%d", error->status);
+    }
+
+    return 0;
+}
+
+static void click_flash_led(void)
+{
+    click_led_flash_start = xTaskGetTickCount();
+    click_led_flash = true;
+}
+
+static uint32_t click_previous_map = 0xFFFFFFFF;
+
+static void send_shift(uint8_t shift_id);
+
+static void click_decode_buttons(const uint8_t *buf, uint16_t len)
+{
+    if (len != 7 || buf[0] != 0x23 || buf[1] != 0x08)
+        return;
+
+    // Protobuf varint, ButtonMap
+    uint32_t map = 0;
+
+    for (int i = 0; i < 5; i++) {
+        map |= (uint32_t)(buf[i + 2] & 0x7F) << (7 * i);
+    }
+
+    if (map == click_previous_map)
+        return;
+
+    uint32_t newly_pressed = click_previous_map & ~map;
+    uint32_t newly_released = ~click_previous_map & map;
+    if (newly_pressed != 0) {
+        click_flash_led();
+    }
+    // Zwift Click RIGHT
+    // Z = GEAR UP   (0x80)
+    // A = GEAR DOWN (0x10)
+
+    if (newly_pressed & 0x00000080UL) {
+        uint8_t shift = SHIFT_UP;
+
+        ESP_LOGW(TAG, "[CLICK] Z -> GEAR UP");
+
+        if (click_shift_queue) {
+            xQueueSend(click_shift_queue, &shift, 0);
+        }
+    }
+
+    if (newly_pressed & 0x00000010UL) {
+        uint8_t shift = SHIFT_DOWN;
+
+        ESP_LOGW(TAG, "[CLICK] A -> GEAR DOWN");
+
+        if (click_shift_queue) {
+            xQueueSend(click_shift_queue, &shift, 0);
+        }
+    }
+    ESP_LOGW(TAG,
+        "[CLICK] MAP=%08lX PRESSED=%08lX RELEASED=%08lX",
+        (unsigned long)map,
+        (unsigned long)newly_pressed,
+        (unsigned long)newly_released);
+
+    click_previous_map = map;
+}
+
+static void click_led_task(void *arg)
+{
+    bool flashing = false;
+
+    while (1) {
+
+        if (click_led_flash) {
+
+            click_led_flash = false;
+            flashing = true;
+
+            led_strip_set_pixel(led_strip, 0, 0, 0, 30);
+            led_strip_refresh(led_strip);
+        }
+
+        if (flashing &&
+            (xTaskGetTickCount() - click_led_flash_start) >=
+                pdMS_TO_TICKS(CLICK_FLASH_MS)) {
+
+            flashing = false;
+            update_connection_led();
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
 
 static int gap_event_handler(struct ble_gap_event *event, void *arg) {
 
@@ -570,6 +911,64 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
 
     ESP_LOGI(TAG, "GAP event: type=%d", event->type);
     switch (event->type) {
+        case BLE_GAP_EVENT_NOTIFY_RX: 
+
+            if (event->notify_rx.conn_handle != click_conn_handle)
+                return 0;
+
+            uint16_t len = OS_MBUF_PKTLEN(event->notify_rx.om);
+
+            uint8_t buf[128];
+
+            if (len > sizeof(buf))
+                return 0;
+
+            int rc = ble_hs_mbuf_to_flat(
+                event->notify_rx.om,
+                buf,
+                sizeof(buf),
+                NULL
+            );
+            if (event->notify_rx.attr_handle == 27) {
+                click_decode_buttons(buf, len);
+            }
+            if (rc != 0)
+                return 0;
+            if (event->notify_rx.attr_handle == 32 &&
+                len == 6 &&
+                memcmp(buf, "RideOn", 6) == 0) {
+
+                ESP_LOGW(TAG, "[CLICK] Handshake confirmed!");
+
+                const uint8_t enable_notify[2] = {0x01, 0x00};
+
+                rc = ble_gattc_write_flat(
+                    click_conn_handle,
+                    28,
+                    enable_notify,
+                    sizeof(enable_notify),
+                    click_meas_cccd_cb,
+                    NULL
+                );
+
+                ESP_LOGW(TAG,
+                    "[CLICK] Enable Measurement Notify rc=%d",
+                    rc);
+
+                return 0;
+            }            
+            ESP_LOGW(TAG,
+                "[CLICK] RX attr=%u indication=%d len=%u",
+                event->notify_rx.attr_handle,
+                event->notify_rx.indication,
+                len);
+            ESP_LOG_BUFFER_HEX_LEVEL(
+                TAG,
+                buf,
+                len,
+                ESP_LOG_WARN
+            );
+            return 0;
         case BLE_GAP_EVENT_NOTIFY_TX:
             ESP_LOGI(TAG, "NOTIFY_TX: conn=%d attr=%d status=%d indication=%d",
                     event->notify_tx.conn_handle,
@@ -577,26 +976,78 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
                     event->notify_tx.status,
                     event->notify_tx.indication);
         return 0;
-        case BLE_GAP_EVENT_CONNECT:
+        case BLE_GAP_EVENT_CONNECT: 
+
+            struct ble_gap_conn_desc desc;
             if (event->connect.status == 0) {
-                current_conn_handle = event->connect.conn_handle;
-                ESP_LOGI(TAG, "BLE connected, handle=%d", current_conn_handle);      
-                ble_connected = true;
-                update_connection_led();
+                if (ble_gap_conn_find(event->connect.conn_handle, &desc) == 0) {
+                    if (desc.role == BLE_GAP_ROLE_MASTER) {
+                        // Click
+                        click_conn_handle = event->connect.conn_handle;
+                        click_connected = true;
+                        int rc = ble_gattc_disc_svc_by_uuid(
+                            click_conn_handle,
+                            &click_service_uuid.u,
+                            click_service_cb,
+                            NULL
+                        );
+                        ESP_LOGW(TAG,
+                            "[CLICK] GATT discovery started rc=%d",
+                            rc);                        
+                        ESP_LOGW(TAG,
+                            "[CLICK] CONNECTED! handle=%u",
+                            click_conn_handle);                        
+                    } else {
+                        // MyWhoosh
+                        current_conn_handle = event->connect.conn_handle;
+                        ble_connected = true;
+                        ESP_LOGI(TAG,
+                            "[OBC] BLE connected, handle=%u",
+                            current_conn_handle);
+                        update_connection_led();
+                    }
+                }
+
             } else {
-                ESP_LOGW(TAG, "BLE connection failed, status=%d", event->connect.status);
+                ESP_LOGW(TAG,
+                    "BLE connection failed, status=%d",
+                    event->connect.status);
+                if (!ble_gap_adv_active()) {
+                    start_advertising();
+                }
+            }
+        return 0;
+        case BLE_GAP_EVENT_DISCONNECT: 
+
+            uint16_t handle = event->disconnect.conn.conn_handle;
+
+            // Zwift Click (BLE Central)
+            if (handle == click_conn_handle) {
+                ESP_LOGW(TAG,
+                    "[CLICK] DISCONNECTED reason=%d",
+                    event->disconnect.reason);
+                click_connected = false;
+                click_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+
+                return 0;
+            }
+            // MyWhoosh (BLE Peripheral)
+            if (handle == current_conn_handle) {
+                ESP_LOGW(TAG,
+                    "[OBC] BLE disconnected reason=%d",
+                    event->disconnect.reason);
+                notify_enabled = false;
+                current_conn_handle = BLE_HS_CONN_HANDLE_NONE;
                 ble_connected = false;
                 update_connection_led();
                 start_advertising();
+                return 0;
             }
-        return 0;
-        case BLE_GAP_EVENT_DISCONNECT:
-            notify_enabled = false;
-            current_conn_handle = BLE_HS_CONN_HANDLE_NONE;
-            ESP_LOGI(TAG, "BLE disconnected, reason=%d", event->disconnect.reason);
-            ble_connected = false;
-            update_connection_led();
-            start_advertising();
+            ESP_LOGW(TAG,
+                "Unknown BLE disconnect handle=%u reason=%d",
+                handle,
+                event->disconnect.reason);
+
         return 0;
         case BLE_GAP_EVENT_ADV_COMPLETE:
             ESP_LOGI(TAG, "Advertising complete");
@@ -620,8 +1071,127 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
                     event->mtu.conn_handle,
                     event->mtu.value);
         return 0;
+        case BLE_GAP_EVENT_DISC: 
+            struct ble_hs_adv_fields fields;
+            ESP_LOGW(TAG,
+                "[SCAN] RSSI=%d len=%d",
+                event->disc.rssi,
+                event->disc.length_data);
+            
+            ESP_LOG_BUFFER_HEX_LEVEL(
+                TAG,
+                event->disc.data,
+                event->disc.length_data,
+                ESP_LOG_WARN
+            );
+            rc = ble_hs_adv_parse_fields(
+                &fields,
+                event->disc.data,
+                event->disc.length_data
+            );
+
+            if (rc != 0) return 0;
+
+            if (fields.mfg_data != NULL &&
+                fields.mfg_data_len >= 3) {
+
+                uint16_t mfg_id =
+                    fields.mfg_data[0] |
+                    (fields.mfg_data[1] << 8);
+
+                uint8_t device_id = fields.mfg_data[2];
+
+                if (mfg_id == ZWIFT_MFG_ID) {
+
+                    if (!click_found) {
+                        click_addr = event->disc.addr;
+                        click_found = true;
+
+                        ESP_LOGW(TAG,
+                            "[CLICK] RIGHT address saved, type=%u",
+                            click_addr.type);
+
+                        click_connect_pending = true;
+
+                        int rc = ble_gap_disc_cancel();
+
+                        ESP_LOGW(TAG,
+                            "[CLICK] Scan cancel rc=%d", rc);
+                    }                            
+            
+                    ESP_LOGW(TAG,
+                        "[CLICK] FOUND device_id=%u RSSI=%d",
+                        device_id,
+                        event->disc.rssi);
+                }
+            }
+        return 0;    
+        case BLE_GAP_EVENT_DISC_COMPLETE:
+            click_scan_started = false;
+            ESP_LOGW(TAG,
+                "[CLICK] Scan completed, reason=%d",
+                event->disc_complete.reason);
+        return 0;        
     default:
         return 0;
+    }
+}
+
+static void click_task(void *arg) {
+    while (1) {
+
+        if (click_connect_pending && !click_connected) {
+
+            if (!ble_gap_disc_active()) {
+
+                click_connect_pending = false;
+                click_scan_started = false;
+
+                ESP_LOGW(TAG, "[CLICK] Connecting to RIGHT...");
+
+                int rc = ble_gap_connect(
+                    own_addr_type,
+                    &click_addr,
+                    10000,
+                    NULL,
+                    gap_event_handler,
+                    NULL
+                );
+
+                ESP_LOGW(TAG,
+                    "[CLICK] ble_gap_connect rc=%d", rc);
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+}
+
+
+static void start_click_scan(void) {
+
+    if (click_scan_started) return;
+
+    struct ble_gap_disc_params params = {0};
+
+    params.passive = 0;
+    params.itvl = 0x0060;
+    params.window = 0x0030;
+    params.filter_duplicates = 1;
+
+    int rc = ble_gap_disc(
+        own_addr_type,
+        BLE_HS_FOREVER,
+        &params,
+        gap_event_handler,
+        NULL
+    );
+
+    if (rc == 0) {
+        click_scan_started = true;
+        ESP_LOGW(TAG, "[CLICK] Scanning started");
+    } else {
+        ESP_LOGE(TAG, "[CLICK] Scan failed rc=%d", rc);
     }
 }
 
@@ -672,6 +1242,7 @@ static void on_sync(void) {
         return;
     }
     start_advertising();
+    start_click_scan();
 }
 
 static void on_reset(int reason) {
@@ -763,6 +1334,21 @@ static void gatt_svr_init(void) {
         abort();
     }
 }
+
+static void click_shift_task(void *arg)
+{
+    uint8_t shift;
+
+    while (1) {
+        if (xQueueReceive(
+                click_shift_queue,
+                &shift,
+                portMAX_DELAY) == pdTRUE) {
+
+            send_shift(shift);
+        }
+    }
+}
 /* ------------------------------------------------------------------ */
 /* app_main                                                           */
 /* ------------------------------------------------------------------ */
@@ -770,7 +1356,7 @@ void app_main(void) {
 
     vTaskDelay(pdMS_TO_TICKS(1000));
     
-    esp_log_level_set("*", ESP_LOG_WARN);    //TAG
+    esp_log_level_set("*", ESP_LOG_ERROR);    //TAG
 // ESP_LOG_NONE	Nic
 // ESP_LOG_ERROR	Error
 // ESP_LOG_WARN	Error, Warning
@@ -802,6 +1388,7 @@ void app_main(void) {
         .intr_type = GPIO_INTR_DISABLE
     };
     ESP_ERROR_CHECK(gpio_config(&io));
+#ifdef CONFIG_LED
     gpio_config_t led_io = {
         .pin_bit_mask = (1ULL << LED_GPIO),
         .mode = GPIO_MODE_OUTPUT,
@@ -811,7 +1398,18 @@ void app_main(void) {
     };
     ESP_ERROR_CHECK(gpio_config(&led_io));
     gpio_set_level(LED_GPIO, 0);
+#else
+    init_status_led();
+    if (xTaskCreate(
+        click_led_task,
+        "click_led",
+        2048,
+        NULL,
+        4,
+        NULL) != pdPASS) {
+    ESP_LOGE(TAG, "[CLICK] LED task creation failed");}
 
+#endif
     /*
      * IMPORTANT:
      * Initialize NimBLE BEFORE configuring GAP/GATT.
@@ -850,6 +1448,30 @@ void app_main(void) {
     rc =xTaskCreate(button_task, "button_task", 4096, NULL, 5, NULL);
     if (rc != pdPASS){
         ESP_LOGE(TAG, "button task create failed");
+    }
+    click_shift_queue = xQueueCreate(10, sizeof(uint8_t));
+
+    if (click_shift_queue == NULL) {
+        ESP_LOGE(TAG, "[CLICK] Shift queue creation failed");
+    }    
+    if (click_shift_queue != NULL) {
+        if (xTaskCreate(
+                click_shift_task,
+                "click_shift",
+                4096,
+                NULL,
+                5,
+                NULL) != pdPASS) {
+
+            ESP_LOGE(TAG, "[CLICK] Shift task creation failed");
+        }
+    }    
+    if (xTaskCreate(click_task, "click_task", 4096,
+                    NULL, 5, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "[CLICK] Task creation failed");
+    }    
+    else {
+        ESP_LOGI(TAG, "[CLICK] Task created");
     }
 
 }

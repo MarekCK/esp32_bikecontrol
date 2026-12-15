@@ -1,4 +1,14 @@
 dependencies:
+  espressif/led_strip:
+    component_hash: 027f68f2b57b0dca1d68dff6cc1139d9093825aa808c2bc3ca42bb2ce530fce9
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.2'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 3.1.1
   idf:
     source:
       type: idf
@@ -6,12 +16,13 @@ dependencies:
   mdns:
     dependencies: []
     source:
-      path: /home/marek/PlatformIO/Projects/esp32-bikecontrol-idf/components/mdns
+      path: /home/marek/PlatformIO/Projects/zwiftclick_esp32/components/mdns
       type: local
     version: 1.12.0
 direct_dependencies:
+- espressif/led_strip
 - espressif/mdns
 - idf
-manifest_hash: 5f5d34f7a8fbe71a2e9cf23ec80151084210f4445f7532834ccac3299573074d
-target: esp32c3
+manifest_hash: 59218dc016f621f8e61a650683953eaa3153912baca58d9cdf63070db022da20
+target: esp32s3
 version: 2.0.0
