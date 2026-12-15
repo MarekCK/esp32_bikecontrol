@@ -1,5 +1,5 @@
 /*
- * ESP32-C6 BikeControl
+ * ESP32-C3 BikeControl
  *
  * ESP-IDF + native NimBLE.
  *
@@ -10,7 +10,7 @@
  *   BOOT > 2 s  -> 3 x SHIFT UP
  *
  * Hardware:
- *   ESP32-C6-DevKitC-1
+ *   ESP32-C3-DevKitC-1
  *   BOOT button = GPIO9, active LOW
  */
 
@@ -55,15 +55,17 @@
 
 static const char *TAG = "BIKECONTROL";
 
-#define OBC_TCP_PORT 36867
-#define BOOT_GPIO              GPIO_NUM_9
-#define SHIFT_UP               0x01
-#define SHIFT_DOWN             0x02
-#define MSG_BUTTON_STATE       0x01
-#define LONG_PRESS_MS          1000
-#define VERY_LONG_PRESS_MS     2000
-#define BUTTON_POLL_MS         20
-#define BUTTON_RELEASE_MS      50
+#define OBC_TCP_PORT            36867
+#define BOOT_GPIO               GPIO_NUM_9
+#define SHIFT_UP                0x01
+#define SHIFT_DOWN              0x02
+#define MSG_BUTTON_STATE        0x01
+#define LONG_PRESS_MS           1000
+#define VERY_LONG_PRESS_MS      2000
+#define BUTTON_POLL_MS          20
+#define BUTTON_RELEASE_MS       50
+#define LED_GPIO                GPIO_NUM_8
+
 
 static volatile int tcp_client_sock = -1;
 
@@ -137,16 +139,25 @@ static uint8_t button_state[3] = { MSG_BUTTON_STATE, 0x00, 0x00 };
 static uint8_t own_addr_type;
 static bool notify_enabled = false;
 
-static const char *dis_model = "ESP32-C6";
+static const char *dis_model = "ESP32-C3-BikeControl";
 static const char *dis_serial = "98A3169EF04042";
 static const char *dis_firmware = "1.0.0";
-static const char *dis_hardware = "ESP32-C6-DevKitC-1";
+static const char *dis_hardware = "ESP32-C3-DevKitM-1";
 static const char *dis_manufacturer = "OpenBikeControl";
+
+static bool ble_connected = false;
+static bool tcp_connected = false;
 
 /********************************* WiFi  ************************************/
 
 static bool mdns_started = false;
 static bool tcp_started = false;
+
+static void update_connection_led(void) {
+
+    bool connected = ble_connected || tcp_connected;
+    gpio_set_level(LED_GPIO, connected ? 1 : 0);
+}
 
 static void mdns_init_obc(void) {
     
@@ -246,6 +257,8 @@ static void tcp_server_task(void *pvParameters) {
         }
         tcp_client_sock = sock;
         ESP_LOGI(TAG, "TCP client connected: %s", inet_ntoa(client_addr.sin_addr));
+        tcp_connected = true;
+        update_connection_led();
         tcp_send_status();        
         uint8_t rxbuf[128];
 
@@ -264,6 +277,8 @@ static void tcp_server_task(void *pvParameters) {
         }
         close(sock);
         tcp_client_sock = -1;
+        tcp_connected = false;
+        update_connection_led();
         ESP_LOGI(TAG, "TCP connection closed");
     }
 }
@@ -340,10 +355,35 @@ static int gatt_access_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble
     ESP_LOGI(TAG, "GATT access: conn=%u attr=%u op=%d", conn_handle, attr_handle, ctxt->op);
 
     if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+
         uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
-        ESP_LOGI(TAG, "GATT WRITE ACCEPTED: conn=%u attr=%u len=%u", conn_handle, attr_handle, len);
+
+        uint8_t buf[128];
+        if (len > sizeof(buf)) {
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        }
+
+        int rc = ble_hs_mbuf_to_flat(
+            ctxt->om, buf, sizeof(buf), NULL
+        );
+
+        if (rc != 0) {
+            return BLE_ATT_ERR_UNLIKELY;
+        }
+
+        ESP_LOGW(TAG, "GATT WRITE: attr=%u len=%u",
+                attr_handle, len);
+        ESP_LOG_BUFFER_HEX_LEVEL(
+            TAG, buf, len, ESP_LOG_WARN
+        );
+
         return 0;
     }
+
+        // uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
+        // ESP_LOGI(TAG, "GATT WRITE ACCEPTED: conn=%u attr=%u len=%u", conn_handle, attr_handle, len);
+        // return 0;
+    // }
 
     if (ctxt->chr != NULL) {
         /* ---------------------------------------------------------- */
@@ -540,9 +580,13 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
         case BLE_GAP_EVENT_CONNECT:
             if (event->connect.status == 0) {
                 current_conn_handle = event->connect.conn_handle;
-                ESP_LOGI(TAG, "BLE connected, handle=%d", current_conn_handle);               
+                ESP_LOGI(TAG, "BLE connected, handle=%d", current_conn_handle);      
+                ble_connected = true;
+                update_connection_led();
             } else {
                 ESP_LOGW(TAG, "BLE connection failed, status=%d", event->connect.status);
+                ble_connected = false;
+                update_connection_led();
                 start_advertising();
             }
         return 0;
@@ -550,6 +594,8 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
             notify_enabled = false;
             current_conn_handle = BLE_HS_CONN_HANDLE_NONE;
             ESP_LOGI(TAG, "BLE disconnected, reason=%d", event->disconnect.reason);
+            ble_connected = false;
+            update_connection_led();
             start_advertising();
         return 0;
         case BLE_GAP_EVENT_ADV_COMPLETE:
@@ -630,6 +676,8 @@ static void on_sync(void) {
 
 static void on_reset(int reason) {
     ESP_LOGE(TAG, "NimBLE host reset, reason=%d", reason);
+    ble_connected = false;
+    update_connection_led();
 }
 
 static void nimble_host_task(void *param) {
@@ -698,7 +746,6 @@ static void button_task(void *arg) {
                 }
             }
         }
-
         vTaskDelay(pdMS_TO_TICKS(BUTTON_POLL_MS));
     }
 }
@@ -722,12 +769,20 @@ static void gatt_svr_init(void) {
 void app_main(void) {
 
     vTaskDelay(pdMS_TO_TICKS(1000));
+    
     esp_log_level_set("*", ESP_LOG_WARN);    //TAG
-    ESP_LOGI(TAG, "====================================");
-    ESP_LOGI(TAG, " ESP32 BikeControl");
-    ESP_LOGI(TAG, " ESP-IDF + native NimBLE");
-    ESP_LOGI(TAG, "====================================");
-    ESP_LOGI(TAG, "FreeRTOS version: %s", tskKERNEL_VERSION_NUMBER);
+// ESP_LOG_NONE	Nic
+// ESP_LOG_ERROR	Error
+// ESP_LOG_WARN	Error, Warning
+// ESP_LOG_INFO	Error, Warning, Info
+// ESP_LOG_DEBUG	Wszystko powyżej + Debug
+// ESP_LOG_VERBOSE	Wszystkie logi
+    ESP_LOGW(TAG, "");
+    ESP_LOGW(TAG, "====================================");
+    ESP_LOGW(TAG, " ESP32 BikeControl");
+    ESP_LOGW(TAG, " ESP-IDF + native NimBLE");
+    ESP_LOGW(TAG, "====================================");
+    ESP_LOGW(TAG, "FreeRTOS version: %s", tskKERNEL_VERSION_NUMBER);
     
     /* NVS is required by the Bluetooth stack. */
     esp_err_t ret = nvs_flash_init();
@@ -747,6 +802,16 @@ void app_main(void) {
         .intr_type = GPIO_INTR_DISABLE
     };
     ESP_ERROR_CHECK(gpio_config(&io));
+    gpio_config_t led_io = {
+        .pin_bit_mask = (1ULL << LED_GPIO),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE
+    };
+    ESP_ERROR_CHECK(gpio_config(&led_io));
+    gpio_set_level(LED_GPIO, 0);
+
     /*
      * IMPORTANT:
      * Initialize NimBLE BEFORE configuring GAP/GATT.

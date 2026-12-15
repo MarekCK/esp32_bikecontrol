@@ -3,8 +3,15 @@ dependencies:
     source:
       type: idf
     version: 6.0.1
+  mdns:
+    dependencies: []
+    source:
+      path: /home/marek/PlatformIO/Projects/esp32-bikecontrol-idf/components/mdns
+      type: local
+    version: 1.12.0
 direct_dependencies:
+- espressif/mdns
 - idf
-manifest_hash: e8fbe089e0d5cbbea2f2960b8a4112dc9ce93d9b27d8bf5ad14bf80b0ed6c972
-target: esp32s3
+manifest_hash: 5f5d34f7a8fbe71a2e9cf23ec80151084210f4445f7532834ccac3299573074d
+target: esp32c3
 version: 2.0.0
