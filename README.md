@@ -4,9 +4,7 @@ Minimal OpenBikeControl controller for ESP32-C6-DevKitC-1.
 
 ## Controls
 
-- BOOT < 1 s -> SHIFT DOWN (0x02)
-- BOOT > 1 s -> SHIFT UP (0x01)
-- BOOT > 2 s  -> 3 x SHIFT UP
+ZwiftClicks
 
 
 

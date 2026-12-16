@@ -62,11 +62,17 @@ static const char *TAG = "BIKECONTROL";
 #define BOOT_GPIO               GPIO_NUM_0
 #define SHIFT_UP                0x01
 #define SHIFT_DOWN              0x02
+#define SHIFT_DIFFICULTY_UP     0x30
+#define SHIFT_DIFFICULTY_DOWN   0x31
+#define SHIFT_MENU              0x16
+#define SHIFT_CHANGE_CAMERA     0x40
+#define SHIFT_TURN_LEFT         0x18
+#define SHIFT_TURN_RIGHT        0x19
 #define MSG_BUTTON_STATE        0x01
 #define LONG_PRESS_MS           1000
 #define VERY_LONG_PRESS_MS      2000
 #define BUTTON_POLL_MS          20
-#define BUTTON_RELEASE_MS       50
+#define BUTTON_RELEASE_MS       150
 
 #define ZWIFT_MFG_ID       0x094A
 #define ZWIFT_DEVICE_RIGHT 10
@@ -184,17 +190,22 @@ static volatile TickType_t click_led_flash_start = 0;
   }
 #else
   static void update_connection_led(void) {
-      bool connected = ble_connected || tcp_connected;
+    //   bool connected = ble_connected || tcp_connected;
 
-      if (led_strip == NULL) return;
-      if (connected) {
-          // Zielony = MyWhoosh połączony
+      if (led_strip == NULL) 
+          return;
+      if (ble_connected) {
+          // green MyWhoosh 
           led_strip_set_pixel(led_strip, 0, 0, 20, 0);
       } else {
-          // Czerwony = brak połączenia
-          led_strip_set_pixel(led_strip, 0, 20, 0, 0);
+          if (tcp_connected) {
+              // only TCP
+              led_strip_set_pixel(led_strip, 0, 20, 0, 20);
+          } else {
+              // Red = no connection
+              led_strip_set_pixel(led_strip, 0, 20, 0, 0);
+        }
       }
-
       led_strip_refresh(led_strip);
   }
 
@@ -617,12 +628,13 @@ static void send_button(uint8_t button_id, uint8_t state) {
 }
 
 static void send_shift(uint8_t shift_id) {
-    /* Press */
+    /* Send BLE button event */
     send_button(shift_id, 0x01);
     /* Short separation between press and release. */
     vTaskDelay(pdMS_TO_TICKS(BUTTON_RELEASE_MS));
     /* Release */
     send_button(shift_id, 0x00);
+    /* Send TCP button event */
     tcp_send_button(shift_id, 0x01);
     vTaskDelay(pdMS_TO_TICKS(BUTTON_RELEASE_MS));
     tcp_send_button(shift_id, 0x00);    
@@ -826,8 +838,7 @@ static uint32_t click_previous_map = 0xFFFFFFFF;
 
 static void send_shift(uint8_t shift_id);
 
-static void click_decode_buttons(const uint8_t *buf, uint16_t len)
-{
+static void click_decode_buttons(const uint8_t *buf, uint16_t len) {
     if (len != 7 || buf[0] != 0x23 || buf[1] != 0x08)
         return;
 
@@ -852,23 +863,45 @@ static void click_decode_buttons(const uint8_t *buf, uint16_t len)
 
     if (newly_pressed & 0x00000080UL) {
         uint8_t shift = SHIFT_UP;
-
         ESP_LOGW(TAG, "[CLICK] Z -> GEAR UP");
-
         if (click_shift_queue) {
             xQueueSend(click_shift_queue, &shift, 0);
         }
     }
-
     if (newly_pressed & 0x00000010UL) {
         uint8_t shift = SHIFT_DOWN;
-
         ESP_LOGW(TAG, "[CLICK] A -> GEAR DOWN");
-
         if (click_shift_queue) {
             xQueueSend(click_shift_queue, &shift, 0);
         }
     }
+    // Y -> 
+    if (newly_pressed & 0x00000040UL) {
+        uint8_t shift = SHIFT_TURN_LEFT; 
+        ESP_LOGW(TAG, "[CLICK] Y -> DIFFICULTY UP/TURN LEFT");
+        if (click_shift_queue) {
+            xQueueSend(click_shift_queue, &shift, 0);        
+        }
+    }
+
+    // B -> 
+    if (newly_pressed & 0x00000020UL) {
+        uint8_t shift = SHIFT_TURN_RIGHT; //SHIFT_DIFFICULTY_DOWN;
+        ESP_LOGW(TAG, "[CLICK] B -> DIFFICULTY DOWN/TURN RIGHT");
+        if (click_shift_queue) {
+            xQueueSend(click_shift_queue, &shift, 0);
+        }
+    }
+
+    // + -> 
+    if (newly_pressed & 0x00001000UL) {
+        uint8_t shift = SHIFT_CHANGE_CAMERA;
+        ESP_LOGW(TAG, "[CLICK] + -> CAMERA");
+        if (click_shift_queue) {
+            xQueueSend(click_shift_queue, &shift, 0);
+        }
+    }
+
     ESP_LOGW(TAG,
         "[CLICK] MAP=%08lX PRESSED=%08lX RELEASED=%08lX",
         (unsigned long)map,
@@ -883,24 +916,18 @@ static void click_led_task(void *arg)
     bool flashing = false;
 
     while (1) {
-
         if (click_led_flash) {
-
             click_led_flash = false;
             flashing = true;
-
             led_strip_set_pixel(led_strip, 0, 0, 0, 30);
             led_strip_refresh(led_strip);
         }
-
         if (flashing &&
             (xTaskGetTickCount() - click_led_flash_start) >=
                 pdMS_TO_TICKS(CLICK_FLASH_MS)) {
-
             flashing = false;
             update_connection_led();
         }
-
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
@@ -912,17 +939,14 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
     ESP_LOGI(TAG, "GAP event: type=%d", event->type);
     switch (event->type) {
         case BLE_GAP_EVENT_NOTIFY_RX: 
-
             if (event->notify_rx.conn_handle != click_conn_handle)
                 return 0;
-
             uint16_t len = OS_MBUF_PKTLEN(event->notify_rx.om);
 
             uint8_t buf[128];
 
             if (len > sizeof(buf))
                 return 0;
-
             int rc = ble_hs_mbuf_to_flat(
                 event->notify_rx.om,
                 buf,
@@ -937,7 +961,6 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
             if (event->notify_rx.attr_handle == 32 &&
                 len == 6 &&
                 memcmp(buf, "RideOn", 6) == 0) {
-
                 ESP_LOGW(TAG, "[CLICK] Handshake confirmed!");
 
                 const uint8_t enable_notify[2] = {0x01, 0x00};
@@ -954,7 +977,6 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
                 ESP_LOGW(TAG,
                     "[CLICK] Enable Measurement Notify rc=%d",
                     rc);
-
                 return 0;
             }            
             ESP_LOGW(TAG,
@@ -977,7 +999,6 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
                     event->notify_tx.indication);
         return 0;
         case BLE_GAP_EVENT_CONNECT: 
-
             struct ble_gap_conn_desc desc;
             if (event->connect.status == 0) {
                 if (ble_gap_conn_find(event->connect.conn_handle, &desc) == 0) {
@@ -1312,7 +1333,7 @@ static void button_task(void *arg) {
                 // short click
                 if (!long_press_sent &&
                     elapsed_ms < LONG_PRESS_MS) {
-                    send_shift(SHIFT_DOWN);
+                    send_shift(SHIFT_DOWN);  //DOWN
                     ESP_LOGI(TAG, "BOOT held <%dms -> SHIFT DOWN", LONG_PRESS_MS);
                 }
             }
@@ -1335,16 +1356,11 @@ static void gatt_svr_init(void) {
     }
 }
 
-static void click_shift_task(void *arg)
-{
+static void click_shift_task(void *arg) {
     uint8_t shift;
 
     while (1) {
-        if (xQueueReceive(
-                click_shift_queue,
-                &shift,
-                portMAX_DELAY) == pdTRUE) {
-
+        if (xQueueReceive(click_shift_queue, &shift, portMAX_DELAY) == pdTRUE) {
             send_shift(shift);
         }
     }
@@ -1400,6 +1416,7 @@ void app_main(void) {
     gpio_set_level(LED_GPIO, 0);
 #else
     init_status_led();
+#endif
     if (xTaskCreate(
         click_led_task,
         "click_led",
@@ -1408,8 +1425,6 @@ void app_main(void) {
         4,
         NULL) != pdPASS) {
     ESP_LOGE(TAG, "[CLICK] LED task creation failed");}
-
-#endif
     /*
      * IMPORTANT:
      * Initialize NimBLE BEFORE configuring GAP/GATT.
@@ -1473,5 +1488,4 @@ void app_main(void) {
     else {
         ESP_LOGI(TAG, "[CLICK] Task created");
     }
-
 }

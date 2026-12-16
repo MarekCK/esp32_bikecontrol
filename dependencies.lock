@@ -16,7 +16,7 @@ dependencies:
   mdns:
     dependencies: []
     source:
-      path: /home/marek/PlatformIO/Projects/zwiftclick_esp32/components/mdns
+      path: /home/marek/PlatformIO/Projects/esp32_bikecontrol/components/mdns
       type: local
     version: 1.12.0
 direct_dependencies:
