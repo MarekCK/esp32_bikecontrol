@@ -1379,12 +1379,12 @@ void app_main(void) {
 // ESP_LOG_INFO	Error, Warning, Info
 // ESP_LOG_DEBUG	Wszystko powyżej + Debug
 // ESP_LOG_VERBOSE	Wszystkie logi
-    ESP_LOGW(TAG, "");
-    ESP_LOGW(TAG, "====================================");
-    ESP_LOGW(TAG, " ESP32 BikeControl");
-    ESP_LOGW(TAG, " ESP-IDF + native NimBLE");
-    ESP_LOGW(TAG, "====================================");
-    ESP_LOGW(TAG, "FreeRTOS version: %s", tskKERNEL_VERSION_NUMBER);
+    ESP_LOGE(TAG, "");
+    ESP_LOGE(TAG, "====================================");
+    ESP_LOGE(TAG, " ESP32 BikeControl");
+    ESP_LOGE(TAG, " ESP-IDF + native NimBLE");
+    ESP_LOGE(TAG, "====================================");
+    ESP_LOGE(TAG, "FreeRTOS version: %s", tskKERNEL_VERSION_NUMBER);
     
     /* NVS is required by the Bluetooth stack. */
     esp_err_t ret = nvs_flash_init();
