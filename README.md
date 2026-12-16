@@ -1,14 +1,14 @@
 # ESP32 BikeControl — ESP-IDF
 
-Minimal OpenBikeControl controller for ESP32-C6-DevKitC-1.
+Minimal OpenBikeControl controller for ESP32-S3-DevKitC-1.
+Now works with Zwift clicks + MyWhoosh
 
 ## Controls
 
-ZwiftClicks
-
-
+ZwiftClicks, Boot pin.
 
 It uses TCP, but you need BLE when connecting!
+Have to be in the same WiFi segment ie. 2.4GHz
 WiFi credentials in wifi_credentials.h file
 ## BLE
 
