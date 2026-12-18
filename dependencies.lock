@@ -12,17 +12,17 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 6.1.1
+    version: 6.0.1
   mdns:
     dependencies: []
     source:
-      path: components/mdns
+      path: /home/marek/PlatformIO/Projects/esp32_bikecontrol/components/mdns
       type: local
     version: 1.12.0
 direct_dependencies:
 - espressif/led_strip
 - espressif/mdns
 - idf
-manifest_hash: d6201c6171b0f89ad1a1cfff30dee56ea8c68fdc6b8d53736c2c4f09b3cbde0e
+manifest_hash: 59218dc016f621f8e61a650683953eaa3153912baca58d9cdf63070db022da20
 target: esp32s3
-version: 3.0.0
+version: 2.0.0
