@@ -1,5 +1,5 @@
 #pragma once
 
 
-#define WIFI_SSID "ap_g"
-#define WIFI_PASS "tapeWAREc182545"
+#define WIFI_SSID "YOUR_WIFI_SSID"
+#define WIFI_PASS "YOUR_WIFI_PASSWORD"
