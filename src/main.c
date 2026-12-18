@@ -500,6 +500,7 @@ static void improv_set_success_result(void)
     static const uint8_t result[] = {0x01, 0x00, 0x01};
     memcpy(improv_rpc_result, result, sizeof(result));
     improv_rpc_result_len = sizeof(result);
+    improv_notify(improv_rpc_result_handle, improv_rpc_result, improv_rpc_result_len);
 }
 
 static esp_err_t wifi_config_set_credentials(
@@ -1237,7 +1238,7 @@ static const struct ble_gatt_svc_def gatt_svr_svcs[] = {
             {
                 .uuid = &improv_rpc_result_uuid.u,
                 .access_cb = gatt_access_cb,
-                .flags = BLE_GATT_CHR_F_READ,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &improv_rpc_result_handle,
             },
             {
@@ -1807,7 +1808,8 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
                 ESP_LOGI(TAG,"Button notifications %s", notify_enabled ? "ENABLED" : "DISABLED");
             }
             if (event->subscribe.attr_handle == improv_state_handle ||
-                event->subscribe.attr_handle == improv_error_handle) {
+                event->subscribe.attr_handle == improv_error_handle ||
+                event->subscribe.attr_handle == improv_rpc_result_handle) {
                 improv_conn_handle = event->subscribe.conn_handle;
             }
         return 0;
