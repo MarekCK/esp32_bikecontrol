@@ -112,9 +112,14 @@ Current states:
 
 | Value | State |
 | --- | --- |
+| `0x01` | Authorization Required |
 | `0x02` | Authorized |
 | `0x03` | Provisioning |
 | `0x04` | Provisioned |
+
+Before the first provisioning attempt, press the BOOT button briefly to
+authorize Improv. Authorization remains valid for 60 seconds. It is revoked
+after a provisioning attempt and when the timeout expires.
 
 ### Configure from a browser
 
@@ -125,6 +130,9 @@ Use Google Chrome or Microsoft Edge on Android or desktop:
 3. Select **Connect device**.
 4. Choose `ESP32 BikeControl`.
 5. Enter the Wi-Fi SSID and password.
+
+If the client reports an authorization error, press the BOOT button briefly
+and retry within 60 seconds.
 
 Web Bluetooth is not supported by iOS browsers. Use a compatible app or SDK on
 iOS, or use nRF Connect on a supported phone.
@@ -150,10 +158,11 @@ You can use:
 The Improv service remains available after provisioning. This is intentional:
 the network can be changed later without flashing firmware again.
 
-> [!WARNING]
-> Improv is always authorized in this firmware. Any compatible BLE client in
-> range can change the Wi-Fi network. Add physical authorization if the device
-> will be used in an untrusted environment.
+## Physical authorization
+
+Improv requires a brief press of the BOOT button before Wi-Fi credentials can
+be accepted. A short press also sends Shift Down as usual. The authorization
+expires 60 seconds after the button press.
 
 ## Inspecting BLE
 

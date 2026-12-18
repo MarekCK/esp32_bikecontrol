@@ -79,6 +79,7 @@ static const char *TAG = "BIKECONTROL";
 #define IMPROV_RPC_BUFFER_SIZE  258
 #define IMPROV_WIFI_ATTEMPTS    3
 #define IMPROV_WIFI_TIMEOUT_MS  5000
+#define IMPROV_AUTHORIZATION_TIMEOUT_MS 60000
 #define BLE_MAX_CONNECTIONS      3
 #define WIFI_NVS_NAMESPACE      "improv_wifi"
 #define WIFI_NVS_SSID_KEY       "ssid"
@@ -87,6 +88,7 @@ static const char *TAG = "BIKECONTROL";
 #define WIFI_EVENT_GOT_IP_BIT   BIT0
 #define WIFI_EVENT_DISCONNECTED_BIT BIT1
 
+#define IMPROV_STATE_AUTHORIZATION_REQUIRED 0x01
 #define IMPROV_STATE_AUTHORIZED             0x02
 #define IMPROV_STATE_PROVISIONING           0x03
 #define IMPROV_STATE_PROVISIONED            0x04
@@ -95,6 +97,7 @@ static const char *TAG = "BIKECONTROL";
 #define IMPROV_ERROR_INVALID_RPC            0x01
 #define IMPROV_ERROR_UNKNOWN_COMMAND        0x02
 #define IMPROV_ERROR_UNABLE_TO_CONNECT      0x03
+#define IMPROV_ERROR_NOT_AUTHORIZED         0x04
 #define IMPROV_ERROR_UNKNOWN                0xFF
 
 #define ZWIFT_MFG_ID       0x094A
@@ -249,10 +252,11 @@ typedef struct {
 } improv_wifi_credentials_t;
 
 static volatile bool improv_wifi_connecting = false;
-static uint8_t improv_state = IMPROV_STATE_AUTHORIZED;
+static uint8_t improv_state = IMPROV_STATE_AUTHORIZATION_REQUIRED;
 static uint8_t improv_error = IMPROV_ERROR_NONE;
 static uint8_t improv_capabilities = 0;
-static uint8_t improv_service_data[] = {0x77, 0x46, IMPROV_STATE_AUTHORIZED, 0, 0, 0, 0, 0};
+static uint8_t improv_service_data[] = {0x77, 0x46, IMPROV_STATE_AUTHORIZATION_REQUIRED, 0, 0, 0, 0, 0};
+static TickType_t improv_authorized_at = 0;
 static uint16_t improv_state_handle;
 static uint16_t improv_error_handle;
 static uint16_t improv_rpc_result_handle;
@@ -486,7 +490,28 @@ static void improv_set_state(uint8_t state)
 {
     improv_state = state;
     improv_service_data[2] = state;
+    if (state == IMPROV_STATE_AUTHORIZED) {
+        improv_authorized_at = xTaskGetTickCount();
+    } else if (state == IMPROV_STATE_AUTHORIZATION_REQUIRED ||
+               state == IMPROV_STATE_PROVISIONING ||
+               state == IMPROV_STATE_PROVISIONED) {
+        improv_authorized_at = 0;
+    }
     improv_notify(improv_state_handle, &improv_state, sizeof(improv_state));
+}
+
+static void improv_authorization_maybe_expire(void)
+{
+    if (improv_state != IMPROV_STATE_AUTHORIZED ||
+        improv_authorized_at == 0) {
+        return;
+    }
+
+    TickType_t elapsed = xTaskGetTickCount() - improv_authorized_at;
+    if (pdTICKS_TO_MS(elapsed) >= IMPROV_AUTHORIZATION_TIMEOUT_MS) {
+        ESP_LOGI(TAG, "[IMPROV] Authorization timeout");
+        improv_set_state(IMPROV_STATE_AUTHORIZATION_REQUIRED);
+    }
 }
 
 static void improv_set_error(uint8_t error)
@@ -624,7 +649,7 @@ static void improv_wifi_task(void *arg)
         if (rc != ESP_OK) {
             ESP_LOGE(TAG, "[IMPROV] Could not prepare WiFi credentials: %s", esp_err_to_name(rc));
             improv_set_error(IMPROV_ERROR_UNKNOWN);
-            improv_set_state(IMPROV_STATE_AUTHORIZED);
+            improv_set_state(IMPROV_STATE_AUTHORIZATION_REQUIRED);
             continue;
         }
 
@@ -672,7 +697,7 @@ static void improv_wifi_task(void *arg)
                 improv_set_success_result();
                 improv_set_state(IMPROV_STATE_PROVISIONED);
                 vTaskDelay(pdMS_TO_TICKS(2000));
-                improv_set_state(IMPROV_STATE_AUTHORIZED);
+                improv_set_state(IMPROV_STATE_AUTHORIZATION_REQUIRED);
                 continue;
             }
             ESP_LOGE(TAG, "[IMPROV] WiFi connected but credentials could not be saved: %s",
@@ -689,12 +714,18 @@ static void improv_wifi_task(void *arg)
         } else {
             improv_set_error(IMPROV_ERROR_UNABLE_TO_CONNECT);
         }
-        improv_set_state(IMPROV_STATE_AUTHORIZED);
+        improv_set_state(IMPROV_STATE_AUTHORIZATION_REQUIRED);
     }
 }
 
 static void improv_process_rpc(uint16_t conn_handle, const uint8_t *frame, uint16_t len)
 {
+    improv_authorization_maybe_expire();
+    if (improv_state != IMPROV_STATE_AUTHORIZED) {
+        improv_set_error(IMPROV_ERROR_NOT_AUTHORIZED);
+        return;
+    }
+
     uint8_t checksum = 0;
     for (uint16_t i = 0; i < len - 1; i++) {
         checksum += frame[i];
@@ -753,7 +784,7 @@ static void improv_process_rpc(uint16_t conn_handle, const uint8_t *frame, uint1
         xQueueSend(improv_wifi_queue, &credentials, 0) != pdTRUE) {
         ESP_LOGE(TAG, "[IMPROV] Could not queue WiFi credentials");
         improv_set_error(IMPROV_ERROR_UNKNOWN);
-        improv_set_state(IMPROV_STATE_AUTHORIZED);
+        improv_set_state(IMPROV_STATE_AUTHORIZATION_REQUIRED);
         return;
     }
 }
@@ -2061,6 +2092,7 @@ static void button_task(void *arg) {
     bool very_long_press_sent = false;
 
     while (1) {
+        improv_authorization_maybe_expire();
 
         int level = gpio_get_level(BOOT_GPIO);
 
@@ -2102,6 +2134,10 @@ static void button_task(void *arg) {
                 // short click
                 if (!long_press_sent &&
                     elapsed_ms < LONG_PRESS_MS) {
+                    if (improv_state == IMPROV_STATE_AUTHORIZATION_REQUIRED) {
+                        improv_set_state(IMPROV_STATE_AUTHORIZED);
+                        ESP_LOGI(TAG, "[IMPROV] Authorized by BOOT button");
+                    }
                     send_shift(SHIFT_DOWN);  //DOWN
                     ESP_LOGI(TAG, "BOOT held <%dms -> SHIFT DOWN", LONG_PRESS_MS);
                 }
