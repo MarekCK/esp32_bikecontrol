@@ -20,17 +20,18 @@ It also supports Wi-Fi provisioning through [Improv BLE](https://www.improv-wifi
 
 Default PlatformIO environments:
 
-| Environment | Board |
-| --- | --- |
-| `esp32-c3-devkitm-1` | ESP32-C3-DevKitM-1 | must be tested
-| `esp32-c6-devkitc-1` | ESP32-C6-DevKitC-1 | must be tested
-| `esp32-s3-devkitc-1` | ESP32-S3-DevKitC-1 |
+| Environment | Board |  Rem  |
+| --- | --- | --- |
+| `esp32-c3-devkitm-1` | ESP32-C3-DevKitM-1 | must be tested |
+| `esp32-c6-devkitc-1` | ESP32-C6-DevKitC-1 | must be tested |
+| `esp32-s3-devkitc-1` | ESP32-S3-DevKitC-1 | works |
 
 The default boot-button behavior is:
 
 - Short press: Shift Down
 - Press for more than 1 second: Shift Up
-- Press for more than 2 seconds: three Shift Up events
+- Press for more than 2 seconds: three Shift Up events  
+
 On Zwift Clicks
 - Z Shift Up
 - A Shift Down
