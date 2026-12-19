@@ -16,6 +16,16 @@ It also supports Wi-Fi provisioning through [Improv BLE](https://www.improv-wifi
 - Simultaneous BLE central and peripheral operation
 - ESP32-C3, ESP32-C6 and ESP32-S3 targets
 
+## Source layout
+
+- `main.c` initializes hardware and starts the application.
+- `ble_app.c` manages the NimBLE host, advertising, and peripheral connections.
+- `obc_ble.c` implements OpenBikeControl, device information, and Improv GATT services.
+- `zwift_click.c` scans, connects to, and decodes both Zwift Click V2 controllers.
+- `network.c` handles Wi-Fi, TCP, mDNS, and Improv Wi-Fi provisioning.
+- `button_input.c` handles the BOOT button and queues shift actions.
+- `app_shared.h` contains shared configuration and module interfaces.
+
 ## Supported Hardware
 
 Default PlatformIO environments:
@@ -32,11 +42,16 @@ The default boot-button behavior is:
 - Press for more than 1 second: Shift Up
 - Press for more than 2 seconds: three Shift Up events  
 
-On Zwift Clicks
-- Z Shift Up
-- A Shift Down
+On Zwift Click V2:
 
-Both controllers have to be waked up.
+- Right controller: Z = Shift Up, A = Shift Down
+- Left controller: `<` = Shift Up, `>` = Shift Down
+- Left controller: `^` = turn left, down arrow = turn right
+- Left controller: `-` = change camera (same as right-side `+`)
+
+Wake both controllers before using them together.
+The left Click V2 may also require unlocking through the Zwift app; this firmware
+does not implement that authentication flow.
 
 ## OpenBikeControl BLE
 

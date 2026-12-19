@@ -1,5 +1,11 @@
 idf_component_register(
-    SRCS "main.c"
+    SRCS
+        "main.c"
+        "network.c"
+        "button_input.c"
+        "obc_ble.c"
+        "zwift_click.c"
+        "ble_app.c"
     INCLUDE_DIRS "."
     REQUIRES
         nvs_flash
