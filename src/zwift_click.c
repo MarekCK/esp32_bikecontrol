@@ -288,19 +288,19 @@ static void click_decode_buttons(
         return;
 
     uint32_t map = 0;
-    uint8_t shift = 0;
+    uint8_t shift_l = 0;
     bool map_parsed = false;
-    for (uint16_t i = 2; i < len && shift < 35; i++) {
+    for (uint16_t i = 2; i < len && shift_l < 35; i++) {
         uint8_t byte = buf[i];
-        if (shift == 28 && (byte & 0xF0) != 0) {
+        if (shift_l == 28 && (byte & 0xF0) != 0) {
             return;
         }
-        map |= (uint32_t)(byte & 0x7F) << shift;
+        map |= (uint32_t)(byte & 0x7F) << shift_l;
         if ((byte & 0x80) == 0) {
             map_parsed = true;
             break;
         }
-        shift += 7;
+        shift_l += 7;
     }
     if (!map_parsed) {
         return;
@@ -322,91 +322,92 @@ static void click_decode_buttons(
         click_flash_led();
     }
 
+    uint8_t cmd;
     if (controller->device_id == ZWIFT_DEVICE_LEFT) {
         if (newly_pressed & 0x00000001UL) {
-            uint8_t shift = SHIFT_UP;
+            cmd = SHIFT_UP;
             ESP_LOGW(TAG, "[CLICK] LEFT arrow -> SHIFT UP");
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
         }
         if (newly_pressed & 0x00000004UL) {
-            uint8_t shift = SHIFT_DOWN;
+            cmd = SHIFT_DOWN;
             ESP_LOGW(TAG, "[CLICK] RIGHT arrow -> SHIFT DOWN");
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
         }
         if (newly_pressed & 0x00000002UL) {
-            uint8_t shift = SHIFT_TURN_LEFT;
+            cmd = SHIFT_TURN_LEFT;
             ESP_LOGW(TAG, "[CLICK] ^ -> TURN LEFT");
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
         }
         if (newly_pressed & 0x00000008UL) {
-            uint8_t shift = SHIFT_TURN_RIGHT;
+            cmd = SHIFT_TURN_RIGHT;
             ESP_LOGW(TAG, "[CLICK] DOWN arrow -> TURN RIGHT");
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
         }
         if (newly_pressed & 0x00000100UL) {
-            uint8_t shift = SHIFT_CHANGE_CAMERA;
+            cmd = SHIFT_CHANGE_CAMERA;
             ESP_LOGW(TAG, "[CLICK] - -> CAMERA");
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
         }
     } else {
         if (newly_pressed & 0x00000080UL) {
-            uint8_t shift = SHIFT_UP;
+            cmd = SHIFT_UP;
             ESP_LOGW(TAG, "[CLICK] Z -> GEAR UP");
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
         }
         if (newly_pressed & 0x00000010UL) {
-            uint8_t shift = SHIFT_DOWN;
+            cmd = SHIFT_DOWN;
             ESP_LOGW(TAG, "[CLICK] A -> GEAR DOWN");
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
         }
         if (newly_pressed & 0x00000040UL) {
-            uint8_t shift = SHIFT_DIFFICULTY_UP; //NAV_LEFT; //SHIFT_TURN_LEFT;
+            cmd = SHIFT_DIFFICULTY_UP; //NAV_LEFT; //SHIFT_TURN_LEFT;
             ESP_LOGW(TAG, "[CLICK] Y -> DIFFICULTY UP/ LEFT");
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
-            shift = SHIFT_TURN_LEFT;
+            cmd = SHIFT_TURN_LEFT;
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
         }
         if (newly_pressed & 0x00000020UL) {
-            uint8_t shift = SHIFT_DIFFICULTY_DOWN; //NAV_RIGHT; //SHIFT_TURN_RIGHT;
+            cmd = SHIFT_DIFFICULTY_DOWN; //NAV_RIGHT; //SHIFT_TURN_RIGHT;
             ESP_LOGW(TAG, "[CLICK] B -> DIFFICULTY DOWN/TURN RIGHT");
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
-            shift = SHIFT_TURN_RIGHT;
+            cmd = SHIFT_TURN_RIGHT;
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
         }
         if (newly_pressed & 0x00001000UL) {
             if(!workout_paused) {
                 workout_paused = true;
-                uint8_t shift = PAUSE_WORKOUT;
+                cmd = PAUSE_WORKOUT;
             }
             else {
                 workout_paused = false;
-                uint8_t shift = RESUME_WORKOUT;
+                cmd = RESUME_WORKOUT;
             }
             ESP_LOGW(TAG, "[CLICK] + -> PAUSE");
             if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &shift, 0);
+                xQueueSend(click_shift_queue, &cmd, 0);
             }
         }
     }
