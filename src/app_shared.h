@@ -28,6 +28,54 @@
 #define SHIFT_CHANGE_CAMERA 0x40
 #define SHIFT_TURN_LEFT 0x18
 #define SHIFT_TURN_RIGHT 0x19
+
+
+
+// GEAR SHIFTING
+#define SHIFT_UP                 0x01
+#define SHIFT_DOWN               0x02
+#define GEAR_SET                 0x03
+#define CHAINRING_SET            0x04
+#define CASSETTE_SET             0x05
+
+// NAVIGATION
+#define NAV_UP                   0x10
+#define NAV_DOWN                 0x11
+#define NAV_LEFT                 0x12
+#define NAV_RIGHT                0x13
+#define NAV_SELECT               0x14
+#define NAV_BACK                 0x15
+#define SHIFT_MENU               0x16
+#define NAV_HOME                 0x17
+#define SHIFT_TURN_LEFT          0x18
+#define SHIFT_TURN_RIGHT         0x19
+#define BRAKE                    0x1A
+#define STEERING_ANGLE           0x1B
+
+// SOCIAL
+#define EMOTE                    0x20
+#define PUSH_TO_TALK             0x21
+#define SCREENSHOT               0x24
+
+// TRAINING
+#define SHIFT_DIFFICULTY_UP      0x30
+#define SHIFT_DIFFICULTY_DOWN    0x31
+#define SKIP_INTERVAL            0x32
+#define PAUSE_WORKOUT            0x33
+#define RESUME_WORKOUT           0x34
+#define LAP                      0x35
+#define PREVIOUS_INTERVAL        0x36
+#define U_TURN                   0x37
+#define CHANGE_MODE              0x38
+#define TAKE_BREAK               0x39
+#define JOIN_RIDER               0x3A
+#define CHANGE_ROUTE             0x3B
+#define CRUISE_CONTROL           0x3C
+
+// CAMERA
+#define SHIFT_CHANGE_CAMERA      0x40
+
+
 #define MSG_BUTTON_STATE 0x01
 #define LONG_PRESS_MS 1000
 #define VERY_LONG_PRESS_MS 2000

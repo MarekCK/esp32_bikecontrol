@@ -15,6 +15,7 @@
 static bool click_scan_started;
 static bool click_connect_pending;
 static bool click_connect_in_progress;
+static bool workout_paused = false;
 static uint8_t click_connect_index;
 
 typedef struct {
@@ -187,8 +188,8 @@ static int click_dsc_cb(
     const struct ble_gatt_error *error,
     uint16_t chr_val_handle,
     const struct ble_gatt_dsc *dsc,
-    void *arg)
-{
+    void *arg) {
+
     click_controller_t *controller = arg;
     if (error->status == 0 && dsc != NULL) {
         char uuid_str[BLE_UUID_STR_LEN];
@@ -264,8 +265,6 @@ static int click_chr_cb(
             ESP_LOGW(TAG,
                 "[CLICK] Response descriptor discovery rc=%d",
                 rc);
-
-
             // const char rideon[] = "RideOn";
         }
     } else {
@@ -375,22 +374,37 @@ static void click_decode_buttons(
             }
         }
         if (newly_pressed & 0x00000040UL) {
-            uint8_t shift = SHIFT_TURN_LEFT;
-            ESP_LOGW(TAG, "[CLICK] Y -> DIFFICULTY UP/TURN LEFT");
+            uint8_t shift = SHIFT_DIFFICULTY_UP; //NAV_LEFT; //SHIFT_TURN_LEFT;
+            ESP_LOGW(TAG, "[CLICK] Y -> DIFFICULTY UP/ LEFT");
+            if (click_shift_queue) {
+                xQueueSend(click_shift_queue, &shift, 0);
+            }
+            shift = SHIFT_TURN_LEFT;
             if (click_shift_queue) {
                 xQueueSend(click_shift_queue, &shift, 0);
             }
         }
         if (newly_pressed & 0x00000020UL) {
-            uint8_t shift = SHIFT_TURN_RIGHT;
+            uint8_t shift = SHIFT_DIFFICULTY_DOWN; //NAV_RIGHT; //SHIFT_TURN_RIGHT;
             ESP_LOGW(TAG, "[CLICK] B -> DIFFICULTY DOWN/TURN RIGHT");
+            if (click_shift_queue) {
+                xQueueSend(click_shift_queue, &shift, 0);
+            }
+            shift = SHIFT_TURN_RIGHT;
             if (click_shift_queue) {
                 xQueueSend(click_shift_queue, &shift, 0);
             }
         }
         if (newly_pressed & 0x00001000UL) {
-            uint8_t shift = SHIFT_CHANGE_CAMERA;
-            ESP_LOGW(TAG, "[CLICK] + -> CAMERA");
+            if(!workout_paused) {
+                workout_paused = true;
+                uint8_t shift = PAUSE_WORKOUT;
+            }
+            else {
+                workout_paused = false;
+                uint8_t shift = RESUME_WORKOUT;
+            }
+            ESP_LOGW(TAG, "[CLICK] + -> PAUSE");
             if (click_shift_queue) {
                 xQueueSend(click_shift_queue, &shift, 0);
             }
