@@ -5,12 +5,14 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/queue.h"
 
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
 #include "class/hid/hid_device.h"
 
 static bool usb_initialized = false;
+QueueHandle_t usb_key_queue;
 
 // ============================================================
 // USB HID descriptors
@@ -98,6 +100,35 @@ void tud_hid_set_report_cb(
 // USB HID initialization
 // ============================================================
 
+static void usb_key_task(void *arg) {
+    uint8_t key;
+
+    while (1) {
+        if (xQueueReceive(
+                usb_key_queue,
+                &key,
+                portMAX_DELAY) == pdTRUE) {
+
+            esp_err_t err = usb_hid_press_key(key);
+
+            if (err != ESP_OK) {
+                ESP_LOGW(TAG,
+                    "[USB] Key 0x%02X failed: %s",
+                    key,
+                    esp_err_to_name(err));
+            }
+        }
+    }
+}
+
+bool usb_hid_queue_key(uint8_t keycode) {
+    if (!usb_key_queue) {
+        return false;
+    }
+
+    return xQueueSend(usb_key_queue, &keycode, 0) == pdTRUE;
+}
+
 esp_err_t usb_hid_init(void)
 {
     if (usb_initialized) {
@@ -132,9 +163,28 @@ esp_err_t usb_hid_init(void)
         return err;
     }
 
-    usb_initialized = true;
+      ESP_LOGI(TAG, "USB HID initialized");
 
-    ESP_LOGI(TAG, "USB HID initialized");
+   usb_key_queue = xQueueCreate(10, sizeof(uint8_t));
+
+    if (!usb_key_queue) {
+        ESP_LOGE(TAG, "USB key queue creation failed");
+        return ESP_ERR_NO_MEM;
+    }
+
+    if (xTaskCreate(
+            usb_key_task,
+            "usb_key_task",
+            3072,
+            NULL,
+            5,
+            NULL) != pdPASS) {
+
+        ESP_LOGE(TAG, "USB key task creation failed");
+        return ESP_FAIL;
+    } 
+
+      usb_initialized = true;
 
     return ESP_OK;
 }

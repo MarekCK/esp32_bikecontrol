@@ -13,8 +13,10 @@
 #include "led_strip.h"
 #endif
 #include "app_shared.h"
+#include "class/hid/hid_device.h"
 
 QueueHandle_t click_shift_queue = NULL;
+
 
 const char *TAG = "BIKECONTROL";
 
@@ -167,6 +169,8 @@ void app_main(void) {
     }
     ESP_ERROR_CHECK(ret);
     ESP_LOGI(TAG, "NVS initialized");
+
+    ESP_LOGW(TAG, "[USB] Calling usb_hid_init()");
     esp_err_t usb_err = usb_hid_init();
     if (usb_err != ESP_OK) {
         ESP_LOGE(TAG, "USB HID initialization failed");

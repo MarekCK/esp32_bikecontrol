@@ -9,13 +9,14 @@
 #include "host/ble_uuid.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
+#include "class/hid/hid_device.h"
 
 #define CLICK_FLASH_MS 100
 
 static bool click_scan_started;
 static bool click_connect_pending;
 static bool click_connect_in_progress;
-static bool workout_paused = false;
+// static bool workout_paused = false;
 static uint8_t click_connect_index;
 
 typedef struct {
@@ -345,7 +346,7 @@ static void click_decode_buttons(
                 xQueueSend(click_shift_queue, &cmd, 0);
             }
         }
-        if (newly_pressed & 0x00000008UL) {
+        if (newly_pressed & 0x00000008UL) {         
             cmd = SHIFT_TURN_RIGHT;
             ESP_LOGW(TAG, "[CLICK] DOWN arrow -> TURN RIGHT");
             if (click_shift_queue) {
@@ -375,40 +376,49 @@ static void click_decode_buttons(
             }
         }
         if (newly_pressed & 0x00000040UL) {
-            cmd = SHIFT_DIFFICULTY_UP; //NAV_LEFT; //SHIFT_TURN_LEFT;
-            ESP_LOGW(TAG, "[CLICK] Y -> DIFFICULTY UP/ LEFT");
-            if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &cmd, 0);
-            }
-            cmd = SHIFT_TURN_LEFT;
-            if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &cmd, 0);
-            }
+                ESP_LOGW(TAG, "[CLICK] Y -> HUD");
+                usb_hid_queue_key(HID_KEY_U);
+
+            // cmd = SHIFT_DIFFICULTY_UP; //NAV_LEFT; //SHIFT_TURN_LEFT;
+            // ESP_LOGW(TAG, "[CLICK] Y -> DIFFICULTY UP/ LEFT");
+            // if (click_shift_queue) {
+            //     xQueueSend(click_shift_queue, &cmd, 0);
+            // }
+            // cmd = SHIFT_TURN_LEFT;
+            // if (click_shift_queue) {
+            //     xQueueSend(click_shift_queue, &cmd, 0);
+            // }
         }
         if (newly_pressed & 0x00000020UL) {
-            cmd = SHIFT_DIFFICULTY_DOWN; //NAV_RIGHT; //SHIFT_TURN_RIGHT;
-            ESP_LOGW(TAG, "[CLICK] B -> DIFFICULTY DOWN/TURN RIGHT");
-            if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &cmd, 0);
-            }
-            cmd = SHIFT_TURN_RIGHT;
-            if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &cmd, 0);
-            }
+                ESP_LOGW(TAG, "[CLICK] B -> WAVE");
+                usb_hid_queue_key(HID_KEY_2);
+
+            // cmd = SHIFT_DIFFICULTY_DOWN; //NAV_RIGHT; //SHIFT_TURN_RIGHT;
+            // ESP_LOGW(TAG, "[CLICK] B -> DIFFICULTY DOWN/TURN RIGHT");
+            // if (click_shift_queue) {
+            //     xQueueSend(click_shift_queue, &cmd, 0);
+            // }
+            // cmd = SHIFT_TURN_RIGHT;
+            // if (click_shift_queue) {
+            //     xQueueSend(click_shift_queue, &cmd, 0);
+            // }
         }
         if (newly_pressed & 0x00001000UL) {
-            if(!workout_paused) {
-                workout_paused = true;
-                cmd = PAUSE_WORKOUT;
-            }
-            else {
-                workout_paused = false;
-                cmd = RESUME_WORKOUT;
-            }
-            ESP_LOGW(TAG, "[CLICK] + -> PAUSE");
-            if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &cmd, 0);
-            }
+                ESP_LOGW(TAG, "[CLICK] + -> TOAST");
+                usb_hid_queue_key(HID_KEY_6);
+
+            // if(!workout_paused) {
+            //     workout_paused = true;
+            //     cmd = PAUSE_WORKOUT;
+            // }
+            // else {
+            //     workout_paused = false;
+            //     cmd = RESUME_WORKOUT;
+            // }
+            // ESP_LOGW(TAG, "[CLICK] + -> PAUSE");
+            // if (click_shift_queue) {
+            //     xQueueSend(click_shift_queue, &cmd, 0);
+            //     }
         }
     }
 

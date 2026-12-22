@@ -120,6 +120,7 @@ typedef struct {
 
 extern const char *TAG;
 extern QueueHandle_t click_shift_queue;
+extern QueueHandle_t usb_key_queue;
 extern bool tcp_connected;
 extern bool ble_connected;
 extern bool app_info_received;
@@ -151,6 +152,7 @@ extern bool notify_enabled;
 extern const ble_uuid128_t obc_service_uuid;
 extern const ble_uuid128_t improv_service_uuid;
 
+
 void update_connection_led(void);
 void tcp_send_button(uint8_t button_id, uint8_t state);
 bool parse_app_info(const uint8_t *buf, uint16_t len);
@@ -171,4 +173,5 @@ void click_controller_start_scan(void);
 void click_controller_reset(void);
 int click_gap_event_handler(struct ble_gap_event *event, void *arg);
 void send_shift(uint8_t shift_id);
+bool usb_hid_queue_key(uint8_t keycode);
 #endif
