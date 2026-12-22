@@ -167,6 +167,10 @@ void app_main(void) {
     }
     ESP_ERROR_CHECK(ret);
     ESP_LOGI(TAG, "NVS initialized");
+    esp_err_t usb_err = usb_hid_init();
+    if (usb_err != ESP_OK) {
+        ESP_LOGE(TAG, "USB HID initialization failed");
+    }
 
     network_init();
     /* Configure the physical BOOT input. */

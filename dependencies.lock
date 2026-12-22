@@ -1,4 +1,20 @@
 dependencies:
+  espressif/esp_tinyusb:
+    component_hash: 0bd9c57b7d17a45336a54949fe49f728c405b6775239dacebed818231d474929
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.3'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32s2
+    - esp32s3
+    - esp32p4
+    - esp32h4
+    - esp32s31
+    version: 3.0.1
   espressif/led_strip:
     component_hash: 027f68f2b57b0dca1d68dff6cc1139d9093825aa808c2bc3ca42bb2ce530fce9
     dependencies:
@@ -12,17 +28,18 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 6.0.1
+    version: 6.1.1
   mdns:
     dependencies: []
     source:
-      path: /home/marek/PlatformIO/Projects/esp32_bikecontrol/components/mdns
+      path: components/mdns
       type: local
     version: 1.12.0
 direct_dependencies:
+- espressif/esp_tinyusb
 - espressif/led_strip
 - espressif/mdns
 - idf
-manifest_hash: 59218dc016f621f8e61a650683953eaa3153912baca58d9cdf63070db022da20
+manifest_hash: 4ab476ff1db41e51e5013bd639c056c19237e06a323f6876950175f466cef376
 target: esp32s3
-version: 2.0.0
+version: 3.0.0

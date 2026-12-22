@@ -6,6 +6,7 @@ idf_component_register(
         "obc_ble.c"
         "zwift_click.c"
         "ble_app.c"
+        "usb_hid.c"
     INCLUDE_DIRS "."
     REQUIRES
         nvs_flash
@@ -13,4 +14,5 @@ idf_component_register(
         esp_event
         esp_netif
         mdns
+        espressif__esp_tinyusb
 )

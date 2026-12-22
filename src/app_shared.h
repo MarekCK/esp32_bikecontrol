@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "esp_wifi.h"
+#include "esp_err.h"
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -103,6 +104,14 @@
 #define IMPROV_ERROR_UNABLE_TO_CONNECT 0x03
 #define IMPROV_ERROR_NOT_AUTHORIZED 0x04
 #define IMPROV_ERROR_UNKNOWN 0xFF
+
+// ============================================================
+// USB HID Keyboard
+// ============================================================
+
+esp_err_t usb_hid_init(void);
+bool usb_hid_connected(void);
+esp_err_t usb_hid_press_key(uint8_t keycode);
 
 typedef struct {
     char ssid[33];
