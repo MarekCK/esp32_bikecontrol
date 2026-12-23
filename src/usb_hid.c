@@ -60,8 +60,7 @@ static const char *hid_string_descriptor[] = {
 // TinyUSB callbacks
 // ============================================================
 
-uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance)
-{
+uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance) {
     (void)instance;
     return hid_report_descriptor;
 }
@@ -71,8 +70,8 @@ uint16_t tud_hid_get_report_cb(
     uint8_t report_id,
     hid_report_type_t report_type,
     uint8_t *buffer,
-    uint16_t reqlen)
-{
+    uint16_t reqlen) {
+
     (void)instance;
     (void)report_id;
     (void)report_type;
@@ -87,8 +86,8 @@ void tud_hid_set_report_cb(
     uint8_t report_id,
     hid_report_type_t report_type,
     uint8_t const *buffer,
-    uint16_t bufsize)
-{
+    uint16_t bufsize) {
+
     (void)instance;
     (void)report_id;
     (void)report_type;
@@ -122,6 +121,7 @@ static void usb_key_task(void *arg) {
 }
 
 bool usb_hid_queue_key(uint8_t keycode) {
+
     if (!usb_key_queue) {
         return false;
     }
@@ -129,8 +129,8 @@ bool usb_hid_queue_key(uint8_t keycode) {
     return xQueueSend(usb_key_queue, &keycode, 0) == pdTRUE;
 }
 
-esp_err_t usb_hid_init(void)
-{
+esp_err_t usb_hid_init(void) {
+
     if (usb_initialized) {
         return ESP_OK;
     }
@@ -193,8 +193,7 @@ esp_err_t usb_hid_init(void)
 // Connection status
 // ============================================================
 
-bool usb_hid_connected(void)
-{
+bool usb_hid_connected(void) {
     return usb_initialized &&
            tud_mounted() &&
            !tud_suspended();
@@ -204,8 +203,8 @@ bool usb_hid_connected(void)
 // Keyboard
 // ============================================================
 
-esp_err_t usb_hid_press_key(uint8_t keycode)
-{
+esp_err_t usb_hid_press_key(uint8_t keycode) {
+    
     if (!usb_hid_connected()) {
         ESP_LOGW(TAG, "USB keyboard not connected");
         return ESP_ERR_INVALID_STATE;

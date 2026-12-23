@@ -54,8 +54,7 @@ static click_controller_t click_controllers[CLICK_CONTROLLER_COUNT] = {
 static const ble_uuid16_t click_service_uuid =
     BLE_UUID16_INIT(0xFC82);
 
-static click_controller_t *click_controller_for_device_id(uint8_t device_id)
-{
+static click_controller_t *click_controller_for_device_id(uint8_t device_id) {
     for (size_t i = 0; i < CLICK_CONTROLLER_COUNT; i++) {
         if (click_controllers[i].device_id == device_id) {
             return &click_controllers[i];
@@ -64,8 +63,7 @@ static click_controller_t *click_controller_for_device_id(uint8_t device_id)
     return NULL;
 }
 
-static click_controller_t *click_controller_for_conn_handle(uint16_t conn_handle)
-{
+static click_controller_t *click_controller_for_conn_handle(uint16_t conn_handle) {
     for (size_t i = 0; i < CLICK_CONTROLLER_COUNT; i++) {
         if (click_controllers[i].conn_handle == conn_handle) {
             return &click_controllers[i];
@@ -74,8 +72,7 @@ static click_controller_t *click_controller_for_conn_handle(uint16_t conn_handle
     return NULL;
 }
 
-size_t click_connection_count(void)
-{
+size_t click_connection_count(void) {
     size_t count = 0;
     for (size_t i = 0; i < CLICK_CONTROLLER_COUNT; i++) {
         if (click_controllers[i].conn_handle != BLE_HS_CONN_HANDLE_NONE) {
@@ -85,8 +82,7 @@ size_t click_connection_count(void)
     return count;
 }
 
-static bool click_controller_needs_connection(void)
-{
+static bool click_controller_needs_connection(void) {
     for (size_t i = 0; i < CLICK_CONTROLLER_COUNT; i++) {
         if (click_controllers[i].conn_handle == BLE_HS_CONN_HANDLE_NONE &&
             !click_controllers[i].connecting) {
@@ -158,8 +154,8 @@ static int click_cccd_write_cb(
     uint16_t conn_handle,
     const struct ble_gatt_error *error,
     struct ble_gatt_attr *attr,
-    void *arg)
-{
+    void *arg) {
+
     click_controller_t *controller = arg;
     ESP_LOGW(TAG,
         "[CLICK] Response CCCD write status=%d",
@@ -275,8 +271,7 @@ static int click_chr_cb(
     return 0;
 }
 
-static void click_flash_led(void)
-{
+static void click_flash_led(void) {
     click_led_flash_start = xTaskGetTickCount();
     click_led_flash = true;
 }
@@ -285,6 +280,7 @@ static void click_decode_buttons(
     click_controller_t *controller,
     const uint8_t *buf,
     uint16_t len) {
+
     if (len < 3 || buf[0] != 0x23 || buf[1] != 0x08)
         return;
 
@@ -432,8 +428,8 @@ static void click_decode_buttons(
     controller->previous_map = map;
 }
 
-int click_gap_event_handler(struct ble_gap_event *event, void *arg)
-{
+int click_gap_event_handler(struct ble_gap_event *event, void *arg) {
+
     (void)arg;
 
     switch (event->type) {
@@ -597,8 +593,8 @@ int click_gap_event_handler(struct ble_gap_event *event, void *arg)
 }
 
 static void click_task(void *arg) {
-    while (1) {
 
+    while (1) {
         if (click_connect_pending && !click_connect_in_progress &&
             ble_connection_slot_available()) {
 
@@ -671,13 +667,13 @@ static void start_click_scan(void) {
     }
 }
 
-void click_controller_start_scan(void)
-{
+void click_controller_start_scan(void) {
+
     start_click_scan();
 }
 
-void click_controller_reset(void)
-{
+void click_controller_reset(void) {
+
     click_scan_started = false;
     click_connect_pending = false;
     click_connect_in_progress = false;
@@ -689,8 +685,8 @@ void click_controller_reset(void)
     }
 }
 
-void click_controller_start(void)
-{
+void click_controller_start(void) {
+    
     if (xTaskCreate(click_task, "click_task", 4096, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "[CLICK] Task creation failed");
         return;
