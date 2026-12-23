@@ -15,8 +15,6 @@
 #include "app_shared.h"
 #include "class/hid/hid_device.h"
 
-QueueHandle_t click_shift_queue = NULL;
-
 
 const char *TAG = "BIKECONTROL";
 

@@ -30,8 +30,6 @@
 #define SHIFT_TURN_LEFT 0x18
 #define SHIFT_TURN_RIGHT 0x19
 
-
-
 // GEAR SHIFTING
 #define SHIFT_UP                 0x01
 #define SHIFT_DOWN               0x02

@@ -15,6 +15,7 @@ It also supports Wi-Fi provisioning through [Improv BLE](https://www.improv-wifi
 - Wi-Fi network changes without flashing new firmware
 - Simultaneous BLE central and peripheral operation
 - ESP32-C3, ESP32-C6 and ESP32-S3 targets
+- USB-HID keyboard to send command to MyWhoosh
 
 ## Source layout
 
@@ -22,9 +23,11 @@ It also supports Wi-Fi provisioning through [Improv BLE](https://www.improv-wifi
 - `ble_app.c` manages the NimBLE host, advertising, and peripheral connections.
 - `obc_ble.c` implements OpenBikeControl, device information, and Improv GATT services.
 - `zwift_click.c` scans, connects to, and decodes both Zwift Click V2 controllers.
+- `usb_hid.c` virual keyboard
 - `network.c` handles Wi-Fi, TCP, mDNS, and Improv Wi-Fi provisioning.
 - `button_input.c` handles the BOOT button and queues shift actions.
 - `app_shared.h` contains shared configuration and module interfaces.
+
 
 ## Supported Hardware
 
@@ -45,9 +48,13 @@ The default boot-button behavior is:
 On Zwift Click V2:
 
 - Right controller: Z = Shift Up, A = Shift Down
+- Right controller:  Y -> HUD On/Off
+- Right controller: B, +  -> gestures
+
 - Left controller: `<` = Shift Up, `>` = Shift Down
 - Left controller: `^` = turn left, down arrow = turn right
-- Left controller: `-` = change camera (same as right-side `+`)
+- Left controller: `-` = change camera 
+
 
 Wake both controllers before using them together.
 The left Click V2 may also require unlocking through the Zwift app; this firmware

@@ -3,6 +3,8 @@
 #include "esp_log.h"
 #include "driver/gpio.h"
 
+QueueHandle_t click_shift_queue = NULL;
+
 static void button_task(void *arg) {
 
     bool pressed = false;

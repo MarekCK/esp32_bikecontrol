@@ -376,22 +376,22 @@ static void click_decode_buttons(
             }
         }
         if (newly_pressed & 0x00000040UL) {
-                ESP_LOGW(TAG, "[CLICK] Y -> HUD");
-                usb_hid_queue_key(HID_KEY_U);
+                // ESP_LOGW(TAG, "[CLICK] Y -> HUD");
+                // usb_hid_queue_key(HID_KEY_U);
 
             // cmd = SHIFT_DIFFICULTY_UP; //NAV_LEFT; //SHIFT_TURN_LEFT;
             // ESP_LOGW(TAG, "[CLICK] Y -> DIFFICULTY UP/ LEFT");
             // if (click_shift_queue) {
             //     xQueueSend(click_shift_queue, &cmd, 0);
             // }
-            // cmd = SHIFT_TURN_LEFT;
-            // if (click_shift_queue) {
-            //     xQueueSend(click_shift_queue, &cmd, 0);
-            // }
+            cmd = SHIFT_CHANGE_CAMERA;
+            if (click_shift_queue) {
+                xQueueSend(click_shift_queue, &cmd, 0);
+            }
         }
         if (newly_pressed & 0x00000020UL) {
-                ESP_LOGW(TAG, "[CLICK] B -> WAVE");
-                usb_hid_queue_key(HID_KEY_2);
+                ESP_LOGW(TAG, "[CLICK] B -> gestures");
+                usb_hid_queue_key(HID_KEY_4);
 
             // cmd = SHIFT_DIFFICULTY_DOWN; //NAV_RIGHT; //SHIFT_TURN_RIGHT;
             // ESP_LOGW(TAG, "[CLICK] B -> DIFFICULTY DOWN/TURN RIGHT");
@@ -404,8 +404,8 @@ static void click_decode_buttons(
             // }
         }
         if (newly_pressed & 0x00001000UL) {
-                ESP_LOGW(TAG, "[CLICK] + -> TOAST");
-                usb_hid_queue_key(HID_KEY_6);
+                ESP_LOGW(TAG, "[CLICK] + -> gestures");
+                usb_hid_queue_key(HID_KEY_7);
 
             // if(!workout_paused) {
             //     workout_paused = true;

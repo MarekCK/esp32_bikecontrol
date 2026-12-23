@@ -429,6 +429,7 @@ static void send_button(uint8_t button_id, uint8_t state) {
 }
 
 void send_shift(uint8_t shift_id) {
+
     if (!app_supports_button(shift_id)) {
         ESP_LOGI(TAG, "BUTTON SKIPPED: app does not advertise 0x%02X", shift_id);
         return;
@@ -440,8 +441,14 @@ void send_shift(uint8_t shift_id) {
     vTaskDelay(pdMS_TO_TICKS(BUTTON_RELEASE_MS));
     /* Release */
     send_button(shift_id, 0x00);
+
+
     /* Send TCP button event */
-    tcp_send_button(shift_id, 0x01);
+
+    if (shift_id == SHIFT_CHANGE_CAMERA) 
+        tcp_send_button(shift_id, 0x03);    
+    else
+        tcp_send_button(shift_id, 0x01);
     vTaskDelay(pdMS_TO_TICKS(BUTTON_RELEASE_MS));
     tcp_send_button(shift_id, 0x00);    
 }
