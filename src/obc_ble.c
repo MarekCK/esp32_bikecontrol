@@ -116,10 +116,10 @@ static uint8_t button_state[3] = { MSG_BUTTON_STATE, 0x00, 0x00 };
 
 bool notify_enabled = false;
 
-static const char *dis_model = "ESP32-C3-BikeControl";
+static const char *dis_model = "ESP32-S3-BikeControl";
 static const char *dis_serial = "98A3169EF04042";
 static const char *dis_firmware = "1.0.0";
-static const char *dis_hardware = "ESP32-C3-DevKitM-1";
+static const char *dis_hardware = "ESP32-S3-DevKitC-1";
 static const char *dis_manufacturer = "OpenBikeControl";
 
 void obc_gatt_register_cb(struct ble_gatt_register_ctxt *ctxt, void *arg) {
@@ -442,13 +442,8 @@ void send_shift(uint8_t shift_id) {
     /* Release */
     send_button(shift_id, 0x00);
 
-
     /* Send TCP button event */
-
-    if (shift_id == SHIFT_CHANGE_CAMERA) 
-        tcp_send_button(shift_id, 0x03);    
-    else
-        tcp_send_button(shift_id, 0x01);
+    tcp_send_button(shift_id, 0x01);
     vTaskDelay(pdMS_TO_TICKS(BUTTON_RELEASE_MS));
     tcp_send_button(shift_id, 0x00);    
 }
@@ -461,6 +456,6 @@ void obc_gatt_init(void) {
     rc = ble_gatts_add_svcs(gatt_svr_svcs);
     if (rc != 0) {ESP_LOGE(TAG, "ble_gatts_add_svcs failed: rc=%d", rc);
         abort();
-    }
+    } 
 }
 

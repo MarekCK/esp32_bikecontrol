@@ -125,13 +125,31 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
                      event->subscribe.conn_handle, event->subscribe.attr_handle,
                      event->subscribe.reason, event->subscribe.prev_notify,
                      event->subscribe.cur_notify);
-            if (event->subscribe.attr_handle == button_state_handle) {
-                current_conn_handle = event->subscribe.conn_handle;
-                notify_enabled = event->subscribe.cur_notify;
-                ESP_LOGI(TAG, "Button notifications %s",
-                         notify_enabled ? "ENABLED" : "DISABLED");
-            }
-            if (event->subscribe.attr_handle == improv_state_handle ||
+ESP_LOGI(TAG,
+         "SUBSCRIBE: conn=%d attr=%d button_handle=%d reason=%d notify=%d",
+         event->subscribe.conn_handle,
+         event->subscribe.attr_handle,
+         button_state_handle,
+         event->subscribe.reason,
+         event->subscribe.cur_notify);
+
+if (event->subscribe.attr_handle == button_state_handle) {
+    current_conn_handle = event->subscribe.conn_handle;
+    notify_enabled = event->subscribe.cur_notify;
+
+    ESP_LOGI(TAG,
+             "[OBC] Button State subscription: conn=%d notify=%d indicate=%d",
+             event->subscribe.conn_handle,
+             event->subscribe.cur_notify,
+             event->subscribe.cur_indicate);
+}         
+            // if (event->subscribe.attr_handle == button_state_handle) {
+            //     current_conn_handle = event->subscribe.conn_handle;
+            //     notify_enabled = event->subscribe.cur_notify;
+            //     ESP_LOGI(TAG, "Button notifications %s",
+            //              notify_enabled ? "ENABLED" : "DISABLED");
+            // }
+             if (event->subscribe.attr_handle == improv_state_handle ||
                 event->subscribe.attr_handle == improv_error_handle ||
                 event->subscribe.attr_handle == improv_rpc_result_handle) {
                 improv_conn_handle = event->subscribe.conn_handle;
@@ -198,15 +216,23 @@ void ble_start_advertising(void) {
     }
 }
 
-static void improv_advertising_task(void *arg)
-{
+static void improv_advertising_task(void *arg) {
+    
     (void)arg;
+    uint8_t obc_advertising_seconds = 0;
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(1000));
         if (!nimble_synced || !ble_connection_slot_available() ||
             !ble_gap_adv_active()) {
             continue;
         }
+
+        obc_advertising_seconds++;
+        if ((!advertising_improv && obc_advertising_seconds < 5) ||
+            (advertising_improv && obc_advertising_seconds < 1)) {
+            continue;
+        }
+        obc_advertising_seconds = 0;
 
         int rc = ble_gap_adv_stop();
         if (rc != 0) {
@@ -261,8 +287,8 @@ static void nimble_host_task(void *param) {
 }
 
 
-void ble_app_init(void)
-{
+void ble_app_init(void) {
+
     if (xTaskCreate(improv_advertising_task, "improv_adv", 2048, NULL, 4, NULL) != pdPASS) {
         ESP_LOGE(TAG, "[IMPROV] Advertising task creation failed");
         abort();

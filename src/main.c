@@ -145,7 +145,8 @@ void app_main(void) {
 
     vTaskDelay(pdMS_TO_TICKS(1000));
     
-    esp_log_level_set("*", ESP_LOG_ERROR);    //TAG
+    esp_log_level_set("*", ESP_LOG_ERROR);
+    // esp_log_level_set(TAG, ESP_LOG_INFO);
 // ESP_LOG_NONE	Nic
 // ESP_LOG_ERROR	Error
 // ESP_LOG_WARN	Error, Warning

@@ -372,18 +372,18 @@ static void click_decode_buttons(
             }
         }
         if (newly_pressed & 0x00000040UL) {
-                // ESP_LOGW(TAG, "[CLICK] Y -> HUD");
-                // usb_hid_queue_key(HID_KEY_U);
+                ESP_LOGW(TAG, "[CLICK] Y -> gestures");
+                usb_hid_queue_key(HID_KEY_3);
 
             // cmd = SHIFT_DIFFICULTY_UP; //NAV_LEFT; //SHIFT_TURN_LEFT;
             // ESP_LOGW(TAG, "[CLICK] Y -> DIFFICULTY UP/ LEFT");
             // if (click_shift_queue) {
             //     xQueueSend(click_shift_queue, &cmd, 0);
             // }
-            cmd = SHIFT_CHANGE_CAMERA;
-            if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &cmd, 0);
-            }
+            // cmd = SHIFT_CHANGE_CAMERA;
+            // if (click_shift_queue) {
+            //     xQueueSend(click_shift_queue, &cmd, 0);
+            // }
         }
         if (newly_pressed & 0x00000020UL) {
                 ESP_LOGW(TAG, "[CLICK] B -> gestures");
