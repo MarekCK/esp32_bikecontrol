@@ -321,6 +321,7 @@ static void click_decode_buttons(
 
     uint8_t cmd;
     if (controller->device_id == ZWIFT_DEVICE_LEFT) {
+        //not in use
         if (newly_pressed & 0x00000001UL) {
             cmd = SHIFT_UP;
             ESP_LOGW(TAG, "[CLICK] LEFT arrow -> SHIFT UP");
@@ -358,22 +359,32 @@ static void click_decode_buttons(
         }
     } else {
         if (newly_pressed & 0x00000080UL) {
-            cmd = SHIFT_UP;
-            ESP_LOGW(TAG, "[CLICK] Z -> GEAR UP");
-            if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &cmd, 0);
+            if (tcp_connected) {
+                cmd = SHIFT_UP;
+                ESP_LOGW(TAG, "[CLICK] Z -> GEAR UP");
+                if (click_shift_queue) {
+                    xQueueSend(click_shift_queue, &cmd, 0);
+                }
+            }
+            else {
+                usb_hid_queue_key(HID_KEY_K);
             }
         }
         if (newly_pressed & 0x00000010UL) {
-            cmd = SHIFT_DOWN;
-            ESP_LOGW(TAG, "[CLICK] A -> GEAR DOWN");
-            if (click_shift_queue) {
-                xQueueSend(click_shift_queue, &cmd, 0);
+            if(tcp_connected) {
+                cmd = SHIFT_DOWN;
+                ESP_LOGW(TAG, "[CLICK] A -> GEAR DOWN");
+                if (click_shift_queue) {
+                    xQueueSend(click_shift_queue, &cmd, 0);
+                }
+            }
+            else {
+                usb_hid_queue_key(HID_KEY_I);
             }
         }
         if (newly_pressed & 0x00000040UL) {
-                ESP_LOGW(TAG, "[CLICK] Y -> gestures");
-                usb_hid_queue_key(HID_KEY_3);
+                ESP_LOGW(TAG, "[CLICK] Y ");
+                usb_hid_queue_key(HID_KEY_A);
 
             // cmd = SHIFT_DIFFICULTY_UP; //NAV_LEFT; //SHIFT_TURN_LEFT;
             // ESP_LOGW(TAG, "[CLICK] Y -> DIFFICULTY UP/ LEFT");
@@ -386,8 +397,8 @@ static void click_decode_buttons(
             // }
         }
         if (newly_pressed & 0x00000020UL) {
-                ESP_LOGW(TAG, "[CLICK] B -> gestures");
-                usb_hid_queue_key(HID_KEY_4);
+                ESP_LOGW(TAG, "[CLICK] B ");
+                usb_hid_queue_key(HID_KEY_D);
 
             // cmd = SHIFT_DIFFICULTY_DOWN; //NAV_RIGHT; //SHIFT_TURN_RIGHT;
             // ESP_LOGW(TAG, "[CLICK] B -> DIFFICULTY DOWN/TURN RIGHT");
