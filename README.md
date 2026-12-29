@@ -47,17 +47,18 @@ The default boot-button behavior is:
 
 On Zwift Click V2:
 
-- Right controller: Z = Shift Up/LETTER K, A = Shift Down/LETTER I
+- Right controller: Z = Shift Up/LETTER K 
+- Right controller: A = Shift Down/LETTER I
 - Right controller:  Y -> LEFT/LETTER  A
 - Right controller: B -> RIGHT/LETTER D
 - Right controller +  -> gestures 
-
+----------------------------------------------------
 - Left controller: `<` = Shift Up, `>` = Shift Down
 - Left controller: `^` = turn left, down arrow = turn right
 - Left controller: `-` = change camera 
 
 
-Wake both controllers before using them together.
+Wakeup both controllers before using them together.
 The left Click V2 may also require unlocking through the Zwift app; this firmware
 does not implement that authentication flow.
 
