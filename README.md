@@ -52,9 +52,11 @@ On Zwift Click V2:
 - Right controller:  Y -> LEFT/LETTER  A
 - Right controller: B -> RIGHT/LETTER D
 - Right controller +  -> gestures 
-----------------------------------------------------
-- Left controller: `<` = Shift Up, `>` = Shift Down
-- Left controller: `^` = turn left, down arrow = turn right
+------------------------------------------
+- Left controller: `<` = Shift Up, 
+- Left controller: `>` = Shift Down
+- Left controller: `^` = turn left,
+- Left Controller: `v` = turn right
 - Left controller: `-` = change camera 
 
 
