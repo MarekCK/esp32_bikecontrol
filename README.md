@@ -47,9 +47,10 @@ The default boot-button behavior is:
 
 On Zwift Click V2:
 
-- Right controller: Z = Shift Up, A = Shift Down
-- Right controller:  Y -> HUD On/Off
-- Right controller: B, +  -> gestures
+- Right controller: Z = Shift Up/LETTER K, A = Shift Down/LETTER I
+- Right controller:  Y -> LEFT/LETTER  A
+- Right controller: B -> RIGHT/LETTER D
+- Right controller +  -> gestures 
 
 - Left controller: `<` = Shift Up, `>` = Shift Down
 - Left controller: `^` = turn left, down arrow = turn right
@@ -85,8 +86,7 @@ Button State packet format:
 01 02 00  // Shift Down released
 ```
 
-The ESP32 and the controlling device must be in the same Wi-Fi network segment,
-typically on the same 2.4 GHz network.
+The ESP32 and the controlling device must be in the same Wi-Fi network.
 
 ## Wi-Fi Configuration
 
